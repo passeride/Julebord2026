@@ -3,8 +3,10 @@
 {% block pageclass %}invitation{% endblock %}
 {% block scripts %}<script defer src="/vinter.js"></script><script defer src="/globus.js"></script>{% endblock %}
 {% block body %}
+<div class="winter-backdrop" aria-hidden="true">
+<div class="winter-art"></div><canvas id="snow"></canvas>
+</div>
 <section class="scene cover" id="velkommen">
-<div class="winter-art" aria-hidden="true"></div><canvas id="snow" aria-hidden="true"></canvas>
 <div class="scene-inner">
 <p>En invitasjon til {{ invite.guest }}</p><h1>{{ event.title }}</h1>
 <a class="step" href="#sted">Åpne invitasjonen <span aria-hidden="true">↓</span></a>

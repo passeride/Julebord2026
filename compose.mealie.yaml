@@ -1,6 +1,7 @@
 services:
   mealie:
     image: ghcr.io/mealie-recipes/mealie:v3.32.0
+    entrypoint: ["/opt/mealie/bin/python", "/run/mealie/persist-keys.py"]
     restart: unless-stopped
     ports:
       - "127.0.0.1:8081:9000"
@@ -10,6 +11,8 @@ services:
       TZ: Europe/Oslo
     volumes:
       - mealie_data:/app/data
+      - ./.mealie-secrets:/run/mealie-keys
+      - ./deploy/mealie/persist-keys.py:/run/mealie/persist-keys.py:ro
 
   mealie-catalogue:
     restart: unless-stopped

@@ -84,6 +84,12 @@ sudo certbot --nginx -d oppskrifter.xn--langy-yua.com --redirect
 
 Logg inn på [oppskrifter.langøy.com](https://oppskrifter.xn--langy-yua.com) og opprett et API-token for katalogoppdatering og sett `MEALIE_API_TOKEN` i `.env`. `MEALIE_GROUP` er gruppens URL-navn i Mealie, for eksempel `home` hvis URL-en inneholder `/g/home/`.
 
+### Bevar API-token ved omstart
+
+Mealie lagrer signeringsnøklene i datavolumet. Ved oppstart tar Compose-oppsettet også vare på dem i den lokale mappen `.mealie-secrets/`. Ved første oppstart kopieres de eksisterende nøklene fra datavolumet, hvis de finnes. Ved senere oppstart gjenopprettes eventuelle manglende nøkkelfiler fra kopien. Hvis kopien og datavolumet inneholder ulike nøkler, stopper oppstarten med en melding i loggen.
+
+Ta sikkerhetskopi av både `mealie_data` og `.mealie-secrets/`, og oppbevar begge privat. API-token utstedt med en signeringsnøkkel som allerede er gått tapt må erstattes.
+
 ### Velg juleretter i Mealie
 
 Gi oppskriften følgende metadata i Mealie:

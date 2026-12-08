@@ -11,3 +11,5 @@ __pycache__/
 /data/mealie-catalogue.tmp
 /data/mealie-legacy.json
 /data/.mealie-legacy.*
+
+/.mealie-secrets/

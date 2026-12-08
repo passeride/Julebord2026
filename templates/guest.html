@@ -8,7 +8,9 @@
 <a class="step" href="#sted">Se invitasjonen ↓</a></div></section>
 <section class="scene location" id="sted">
 {% if satellite %}<img class="satellite" src="{{ satellite }}" referrerpolicy="origin" alt="Satellittkart over {{ event.address }}">{% endif %}
+{% if event.address and not satellite %}<div id="street-map" data-address="{{ event.address }}" hidden></div>{% endif %}
 <div class="scene-inner"><h2>Her møtes vi</h2><p class="big">{{ event.address or 'Stedet kommer snart' }}</p>
+{% if event.address %}<p><a class="map-link" href="{{ map_search }}" rel="noreferrer" target="_blank">Åpne i OpenStreetMap ↗</a></p>{% endif %}
 <a class="step" href="#dato">Se datoen ↓</a></div></section>
 <section class="scene date-scene" id="dato"><div class="scene-inner">
 <h2>Sett av dagen</h2><p><time datetime="{{ event.date }}">{{ calendar.label }}</time></p>

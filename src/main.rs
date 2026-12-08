@@ -223,6 +223,8 @@ async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Html
     let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
     let questions: Vec<_> = event.questions.lines().collect();
     app.render("guest.html", context!(event, invite, questions, answers, draw => dishes::draw(&token, invite.contribution.as_deref()), calendar => calendar(&event.date)?,
+        map_search => format!("https://www.openstreetmap.org/search?{}",
+            url::form_urlencoded::Serializer::new(String::new()).append_pair("query", &event.address).finish()),
         satellite => satellite_url(&event.address, app.maps_key.as_deref())))
 }
 
@@ -320,7 +322,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .layer(middleware::map_response(|mut r: Response| async move {
             r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             r.headers_mut().insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; img-src 'self' https://maps.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));
+            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; img-src 'self' https://maps.googleapis.com; frame-src https://www.openstreetmap.org; connect-src 'self' https://api.kartverket.no; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));
             r
         })).with_state(app);
     axum::serve(tokio::net::TcpListener::bind("0.0.0.0:8080").await?, router).await?;

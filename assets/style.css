@@ -50,3 +50,13 @@ button.danger{background:var(--wine);border-color:var(--wine)}
 .cover::before{left:-12%;bottom:-17%;transform:rotate(32deg)}
 .cover::after{right:-13%;top:-18%;transform:rotate(-38deg)}
 @media(prefers-reduced-motion:no-preference){html:has(.invitation){scroll-behavior:smooth}}
+
+.location .map-link{color:inherit}
+.location:has(#street-map:not([hidden])){display:grid;grid-template-columns:minmax(15rem,1fr) 1.6fr;align-items:center;gap:2rem;min-height:65svh}
+#street-map{grid-column:2;grid-row:1;width:100%;overflow:hidden;border-radius:.5rem}
+#street-map iframe{display:block;width:100%;height:clamp(18rem,45svh,32rem);border:0}
+.location:has(#street-map) .scene-inner{grid-row:1;grid-column:1}
+@media(max-width:720px){
+  .location:has(#street-map:not([hidden])){grid-template-columns:1fr;gap:1rem;padding:2.5rem 5vw}
+  #street-map{grid-column:1;grid-row:2}
+}

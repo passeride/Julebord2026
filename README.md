@@ -41,11 +41,13 @@ docker compose -f compose.yaml -f compose.https.yaml ps
 docker compose -f compose.yaml -f compose.https.yaml run --rm --entrypoint certbot certbot renew --dry-run
 ```
 
-## Adresse og satellittkart
+## Adresse og kart
 
 Legg inn gateadresse, postnummer og sted når du oppretter julebordet, eller oppdater adressen under arrangementet. Alle personlige lenker viser den nye adressen. Kalenderen bruker mandag som første ukedag.
 
-Et valgfritt satellittkart fra Google kan vises øverst på invitasjonen. Aktiver Maps Static API med fakturering, begrens nettlesernøkkelen til nettstedets domene og Maps Static API, og sett `MAPS_STATIC_API_KEY` i .env. Kjør `docker compose up -d web` etterpå. Når kartet er aktivt, sender nettleseren arrangementsadressen til Google for å hente bildet. Uten nøkkel vises adresse og kalender alene.
+Som standard vises et gatekart fra OpenStreetMap uten konto, API-nøkkel eller betalingskort. Når stedsdelen nærmer seg skjermen, søker nettleseren etter arrangementsadressen i Kartverkets åpne norske adresseregister. Ved ett treff vises en markør. Ved flere treff eller nettfeil kan gjesten åpne adressen i OpenStreetMap. Bruk gateadresse med husnummer, postnummer og poststed for best treff.
+
+Et valgfritt satellittkart fra Google kan vises øverst på invitasjonen. Aktiver Maps Static API med fakturering, begrens nettlesernøkkelen til nettstedets domene og Maps Static API, og sett `MAPS_STATIC_API_KEY` i .env. Kjør `docker compose up -d web` etterpå. Når kartet er aktivt, sender nettleseren arrangementsadressen til Google for å hente bildet.
 
 ## Den interaktive invitasjonen
 

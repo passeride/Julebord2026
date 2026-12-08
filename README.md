@@ -22,6 +22,25 @@ For tilgang utenfra, bruk en HTTPS-reverseproxy foran port 8080 og sett PUBLIC_U
 
 SQLite-databasen ligger i Compose-volumet julebord_data under /data. Vanlig `docker compose down` beholder data. Programmet migrerer databasen ved oppstart. For sikkerhetskopi kan du stoppe appen og kopiere hele /data.
 
+## HTTPS med Nginx og Let’s Encrypt
+
+Pek domenets A-post og eventuell AAAA-post til serveren. Åpne TCP 80 og 443 i brannmuren og videresend begge portene i ruteren hvis serveren står bak NAT. La port 80 være åpen for sertifikatfornyelse. Portene må være ledige på Docker-verten.
+
+Etter at du har satt ADMIN_PASSWORD i .env, kjør fra prosjektmappen på Linux med Docker Compose, Bash og curl:
+
+```sh
+./scripts/setup-proxy.sh julebord.dittdomene.no deg@dittdomene.no
+```
+
+Bruk ditt eget domene og e-postadresse. Skriptet godtar Let's Encrypts bruksvilkår, starter appen og Nginx, henter sertifikatet og tester HTTPS lokalt. Ved suksess lagres HTTPS-adressen i .env slik at nye invitasjonslenker får riktig domene. Du kan kjøre kommandoen på nytt etter å ha rettet DNS eller portvideresending.
+
+Nginx sender trafikken til `web:8080` på Compose-nettet. Certbot sjekker fornyelse hver 12. time, og Nginx laster endrede sertifikater på nytt. Sertifikater og kontonøkler ligger i volumet `certificates`. Bruk begge Compose-filene når du administrerer installasjonen:
+
+```sh
+docker compose -f compose.yaml -f compose.https.yaml ps
+docker compose -f compose.yaml -f compose.https.yaml run --rm --entrypoint certbot certbot renew --dry-run
+```
+
 ## Verifisering
 
 Med appen i gang kan du kjøre `ADMIN_PASSWORD='ditt passord' python3 tests/smoke.py` mot localhost:8080. Testen oppretter et eget arrangement og en testgjest.

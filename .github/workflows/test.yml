@@ -8,6 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ADMIN_PASSWORD: temporary-ci-password-only
+      PUBLIC_URL: http://localhost:8080
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up -d --build
@@ -16,7 +17,9 @@ jobs:
       - run: docker compose restart
       - run: |
           curl --retry 15 --retry-connrefused --retry-delay 1 -fsS -u "admin:$ADMIN_PASSWORD" http://localhost:8080/admin/arrangement/1 | grep -q Romjulsdrøm
+      - name: Test HTTP-utfordring, HTTPS-proxy og sertifikatbytte
+        run: bash tests/proxy.sh
       - if: failure()
-        run: docker compose logs
+        run: docker compose -f compose.yaml -f compose.https.yaml logs
       - if: always()
-        run: docker compose down -v
+        run: docker compose -f compose.yaml -f compose.https.yaml down -v

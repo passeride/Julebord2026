@@ -1,0 +1,32 @@
+services:
+  nginx:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on: [web]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Sett PUBLIC_URL i .env}
+    volumes:
+      - ./deploy/nginx:/proxy:ro
+      - certificates:/etc/letsencrypt:ro
+      - challenge:/var/www/acme:ro
+    entrypoint: ["/bin/sh", "/proxy/start.sh"]
+  certbot:
+    image: certbot/certbot:latest
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        trap 'exit 0' TERM INT
+        while :; do
+          certbot renew --webroot -w /var/www/acme --quiet
+          sleep 43200 & wait $$!
+        done
+    volumes:
+      - certificates:/etc/letsencrypt
+      - challenge:/var/www/acme
+volumes:
+  certificates:
+  challenge:

@@ -199,3 +199,9 @@ button.danger{background:var(--wine);border-color:var(--wine)}
 .dish-co-natilla{background-position:0 100%}
 .dish-se-sill{background-position:100% 100%}
 .dish-figure figcaption{font-size:.75rem;opacity:.8;margin-top:.3rem}
+
+.dish-catalog-category{margin-top:2.5rem}
+.dish-catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:1rem}
+.dish-catalog .entry{align-content:start;margin:0}
+.dish-catalog h3{margin:0;font:500 1.6rem Georgia,serif}
+.dish-catalog .dish-figure{width:100%;margin:.5rem 0 0}

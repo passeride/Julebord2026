@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Rettbibliotek · Julebord{% endblock %}
+{% block nav %}<a href="/admin">Alle julebord</a>{% endblock %}
+{% block body %}
+<h1>Rettbibliotek</h1>
+<nav aria-label="Rettkategorier"><ul class="menu-totals">
+{% for category in categories %}<li><a href="#{{ category.id }}">{{ category.icon }} {{ category.label }} ({{ category.dishes|length }})</a></li>{% endfor %}
+</ul></nav>
+{% for category in categories %}
+<section class="dish-catalog-category" id="{{ category.id }}">
+<h2>{{ category.icon }} {{ category.label }} <small>({{ category.dishes|length }})</small></h2>
+<div class="dish-catalog">
+{% for dish in category.dishes %}<article class="entry">{% include "dish-card.html" %}</article>{% endfor %}
+</div>
+</section>
+{% endfor %}
+{% endblock %}

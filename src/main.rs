@@ -123,6 +123,14 @@ async fn dashboard(State(app): State<App>) -> Result<Html<String>> {
     app.render("admin.html", context!(events, csrf => app.csrf))
 }
 
+async fn dish_library(State(app): State<App>) -> Result<Html<String>> {
+    let categories: Vec<_> = dishes::CATEGORIES.into_iter().map(|(id, label, icon)| {
+        let dishes: Vec<_> = dishes::in_category(id).collect();
+        context!(id, label, icon, dishes)
+    }).collect();
+    app.render("dish-library.html", context!(categories))
+}
+
 fn event_values(f: &NewEvent) -> Result<(String, String)> {
     let date = NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").map_err(|_| BAD)?;
     let questions: Vec<_> = f.questions.lines().map(str::trim).filter(|s| !s.is_empty()).collect();
@@ -317,11 +325,12 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut templates = Environment::new();
     macro_rules! template { ($name:literal) => { templates.add_template($name, include_str!(concat!("../templates/", $name)))? }; }
     template!("base.html"); template!("admin.html"); template!("manage.html");
-    template!("event-fields.html"); template!("guest.html"); template!("dish-card.html"); template!("program.html");
+    template!("event-fields.html"); template!("guest.html"); template!("dish-card.html"); template!("dish-library.html"); template!("program.html");
     let app = App { db, templates: Arc::new(templates), origin: public.origin().ascii_serialization(),
         maps_key: env::var("MAPS_STATIC_API_KEY").ok().filter(|s| !s.is_empty()),
         auth_hash: Sha256::digest(format!("admin:{password}")).into(), csrf: Uuid::new_v4().to_string() };
     let admin = Router::new().route("/admin", get(dashboard).post(new_event))
+        .route("/admin/retter", get(dish_library))
         .route("/admin/arrangement/{id}", get(manage).post(new_invite))
         .route("/admin/arrangement/{id}/adresse", axum::routing::post(update_address))
         .route("/admin/arrangement/{id}/rediger", axum::routing::post(edit_event))

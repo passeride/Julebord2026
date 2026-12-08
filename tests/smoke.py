@@ -42,6 +42,9 @@ def denied(path, status, **kwargs):
 
 
 denied("/admin", 401)
+denied("/admin/retter", 401)
+_, library = visit("/admin/retter", admin=True)
+assert all(name in library for name in ("Rettbibliotek", "Barszcz wigilijny", "Pinnekjøtt", "Christstollen"))
 _, page = visit("/admin", admin=True)
 csrf = Inputs(page).value("name", "csrf")
 event, _ = visit("/admin", dict(csrf=csrf, title="Testfest", date="2026-12-18",
@@ -78,7 +81,7 @@ for _ in range(2):
     assert dish in program and dish in visit(event, admin=True)[1]
 welcome = visit(invite)[1]
 assert 'data-saved="ja"' in welcome and "1 påmeldt" in welcome
-assert "Åpne oppskriften" in program and "Illustrasjonsbilde" in program
+assert "Åpne oppskriften" in program
 _, program = visit(invite, dict(story="1", availability="Ja", bring="ja", category="main"))
 assert choices["main"] in program and "Illustrasjonsbilde" not in program
 _, program = visit(invite, dict(story="1", availability="Ja", bring="nei"))

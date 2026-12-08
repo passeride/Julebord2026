@@ -47,6 +47,10 @@ Legg inn gateadresse, postnummer og sted når du oppretter julebordet, eller opp
 
 Et valgfritt satellittkart fra Google kan vises øverst på invitasjonen. Aktiver Maps Static API med fakturering, begrens nettlesernøkkelen til nettstedets domene og Maps Static API, og sett `MAPS_STATIC_API_KEY` i .env. Kjør `docker compose up -d web` etterpå. Når kartet er aktivt, sender nettleseren arrangementsadressen til Google for å hente bildet. Uten nøkkel vises adresse og kalender alene.
 
+## Den interaktive invitasjonen
+
+Gjesten ruller fra velkomst til sted, kalender og svar. Ved ja til både oppmøte og matbidrag kan gjesten trykke på globusen. Invitasjonslenken bestemmer trekningen, og «Lagre svar» registrerer retten i gjestelisten. Utvalget består av tradisjonelle juleretter fra elleve land. Globusen bruker lokale kystlinjer fra [Natural Earth](https://www.naturalearthdata.com/) og fungerer uten kartnøkkel. Ved redusert bevegelse vises landingen med en gang.
+
 ## Verifisering
 
 Med appen i gang kan du kjøre `ADMIN_PASSWORD='ditt passord' python3 tests/smoke.py` mot localhost:8080. Testen oppretter et eget arrangement og en testgjest.

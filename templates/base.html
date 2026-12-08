@@ -4,6 +4,6 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}Julebord{% endblock %}</title>
 <link rel="stylesheet" href="/stil.css"><script defer src="/skjema.js"></script>
-</head>
-<body><header><div class="mast"><span aria-hidden="true">✳</span> Julebord</div>{% block nav %}{% endblock %}</header>
+{% block scripts %}{% endblock %}</head>
+<body class="{% block pageclass %}{% endblock %}"><header><div class="mast"><span aria-hidden="true">✳</span> Julebord</div>{% block nav %}{% endblock %}</header>
 <main>{% block body %}{% endblock %}</main></body></html>

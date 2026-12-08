@@ -1,3 +1,4 @@
+mod dishes;
 use axum::{
     extract::{Form, Path, Request, State}, http::{header, HeaderValue, StatusCode},
     middleware::{self, Next}, response::{Html, IntoResponse, Redirect, Response},
@@ -38,7 +39,7 @@ struct Event { address: String, id: i64, title: String, date: String, program: S
 #[derive(Serialize, FromRow)]
 struct Invite {
     token: String, event_id: i64, guest: String, availability: Option<String>,
-    food: String, answers: String, answered_date: Option<String>,
+    food: String, answers: String, answered_date: Option<String>, contribution: Option<String>,
 }
 #[derive(Deserialize)]
 struct NewEvent { #[serde(default)] address: String, title: String, date: String, program: String, questions: String, csrf: String }
@@ -201,7 +202,7 @@ async fn manage(State(app): State<App>, Path(id): Path<i64>) -> Result<Html<Stri
     let mut rows = Vec::new();
     for invite in invites {
         let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
-        rows.push(context!(url => format!("{}/i/{}", app.origin, invite.token), invite, answers));
+        rows.push(context!(url => format!("{}/i/{}", app.origin, invite.token), dish => dishes::saved(invite.contribution.as_deref()), invite, answers));
     }
     app.render("manage.html", context!(event, answered, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
 }
@@ -221,7 +222,7 @@ async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Html
     let event = app.event(invite.event_id).await?;
     let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
     let questions: Vec<_> = event.questions.lines().collect();
-    app.render("guest.html", context!(event, invite, questions, answers, calendar => calendar(&event.date)?,
+    app.render("guest.html", context!(event, invite, questions, answers, draw => dishes::draw(&token, invite.contribution.as_deref()), calendar => calendar(&event.date)?,
         satellite => satellite_url(&event.address, app.maps_key.as_deref())))
 }
 
@@ -235,12 +236,19 @@ async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): For
     if !matches!(choice, "Ja" | "Nei" | "Usikker") || food.len()>4000 || answers.iter().any(|a| a.len()>4000) {
         return Err(BAD);
     }
+    let contribution = match (choice, f.get("bring").map(String::as_str)) {
+        ("Ja", Some("ja")) => Some(dishes::draw(&token, invite.contribution.as_deref()).id),
+        ("Ja", Some("nei")) => Some("nei"),
+        ("Ja", None) if !f.contains_key("story") => invite.contribution.as_deref(),
+        ("Ja", _) => return Err(BAD),
+        _ => None,
+    };
     let displayed_date = f.get("event_date").unwrap_or(&event.date);
     let displayed_questions = f.get("event_questions").unwrap_or(&event.questions).replace("\r\n", "\n");
-    let updated = sqlx::query("UPDATE invites SET availability=?,food=?,answers=?,answered_date=? WHERE token=?
+    let updated = sqlx::query("UPDATE invites SET availability=?,food=?,answers=?,answered_date=?,contribution=? WHERE token=?
         AND EXISTS (SELECT 1 FROM events WHERE id=invites.event_id AND date=? AND questions=?)")
         .bind(choice).bind(food).bind(serde_json::to_string(&answers).map_err(internal)?)
-        .bind(displayed_date).bind(&token).bind(displayed_date).bind(displayed_questions)
+        .bind(displayed_date).bind(contribution).bind(&token).bind(displayed_date).bind(displayed_questions)
         .execute(&app.db).await.map_err(internal)?;
     if updated.rows_affected() == 0 {
         return Err((StatusCode::CONFLICT, "Invitasjonen er endret. Åpne lenken på nytt for å svare."));
@@ -252,7 +260,7 @@ async fn program(State(app): State<App>, Path(token): Path<String>) -> Result<Re
     let invite = app.invitation(&token).await?;
     if invite.availability.is_none() { return Ok(Redirect::to(&format!("/i/{token}")).into_response()); }
     let event = app.event(invite.event_id).await?;
-    Ok(app.render("program.html", context!(event, invite))?.into_response())
+    Ok(app.render("program.html", context!(event, invite, dish => dishes::saved(invite.contribution.as_deref())))?.into_response())
 }
 
 #[tokio::main]
@@ -282,6 +290,11 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         sqlx::query("UPDATE invites SET answered_date=(SELECT date FROM events WHERE id=event_id) WHERE availability IS NOT NULL")
             .execute(&mut *migration).await?;
     }
+    let has_contribution: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_table_info('invites') WHERE name='contribution')")
+        .fetch_one(&mut *migration).await?;
+    if !has_contribution {
+        sqlx::query("ALTER TABLE invites ADD COLUMN contribution TEXT").execute(&mut *migration).await?;
+    }
     migration.commit().await?;
     let mut templates = Environment::new();
     macro_rules! template { ($name:literal) => { templates.add_template($name, include_str!(concat!("../templates/", $name)))? }; }
@@ -300,6 +313,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize));
     let router = admin.route("/", get(|| async { Redirect::to("/admin") }))
         .route("/i/{token}", get(guest).post(respond)).route("/i/{token}/program", get(program))
+        .route("/globus.js", get(|| async { ([(header::CONTENT_TYPE,"text/javascript")], include_str!("../assets/globe.js")) }))
+        .route("/land.json", get(|| async { ([(header::CONTENT_TYPE,"application/json")], include_str!("../assets/land.json")) }))
         .route("/stil.css", get(|| async { ([(header::CONTENT_TYPE,"text/css")], include_str!("../assets/style.css")) }))
         .route("/skjema.js", get(|| async { ([(header::CONTENT_TYPE,"text/javascript")], include_str!("../assets/form.js")) }))
         .layer(middleware::map_response(|mut r: Response| async move {

@@ -67,6 +67,17 @@ for choice in ("Ja", "Nei"):
     assert path == invite + "/program" and "Middag klokka sju" in page and "Storgata 2, Molde" in page
     _, page = visit(event, admin=True)
     assert all(word in page for word in [choice, "Glutenfritt", "Romjulsdrøm"])
+denied(invite, 400, data=dict(story="1", availability="Ja"))
+_, welcome = visit(invite)
+dish = re.search(r'<h3>([^<]+)</h3>', welcome).group(1)
+for _ in range(2):
+    _, program = visit(invite, dict(story="1", availability="Ja", bring="ja", food="Glutenfritt", q0="Romjulsdrøm"))
+    assert dish in program and dish in visit(event, admin=True)[1]
+assert 'data-saved="ja"' in visit(invite)[1]
+_, program = visit(invite, dict(story="1", availability="Ja", bring="nei"))
+assert "Tar ikke med mat" in program and dish not in program
+_, program = visit(invite, dict(story="1", availability="Nei", bring="ja"))
+assert dish not in program
 denied("/i/ugyldig", 404)
 print("Invitasjonsflyten er verifisert.")
 

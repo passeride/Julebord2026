@@ -5,6 +5,7 @@
 <time>{{ event.date }}</time><h1>{{ event.title }}</h1>
 <div class="layout"><section><h2>Gjester <small>({{ rows|length }})</small></h2>
 {% for row in rows %}<article class="entry"><div class="between"><strong>{{ row.invite.guest }}</strong><span class="status">{{ row.invite.availability or 'Ubesvart' }}{% if row.invite.answered_date and row.invite.answered_date != event.date %} · gjaldt {{ row.invite.answered_date }}{% endif %}</span></div>
+{% if row.dish %}<p><b>Tar med mat</b><br>{{ row.dish.name }} · {{ row.dish.country }}</p>{% elif row.invite.contribution == 'nei' %}<p>Tar ikke med mat.</p>{% endif %}
 {% if row.invite.food %}<p><b>Mathensyn</b><br>{{ row.invite.food }}</p>{% endif %}
 {% for a in row.answers %}{% if a %}<p><b>{{ questions[loop.index0] }}</b><br>{{ a }}</p>{% endif %}{% endfor %}
 <label>Personlig lenke<input readonly value="{{ row.url }}"></label><button type="button" class="copy secondary" hidden>Kopier lenke</button>

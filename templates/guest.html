@@ -1,22 +1,39 @@
 {% extends "base.html" %}
 {% block title %}Invitasjon · {{ event.title }}{% endblock %}
-{% block body %}<div class="narrow">
-<section class="welcome">
+{% block pageclass %}invitation{% endblock %}
+{% block scripts %}<script defer src="/globus.js"></script>{% endblock %}
+{% block body %}
+<section class="scene cover" id="velkommen"><div class="scene-inner">
+<p>En invitasjon til {{ invite.guest }}</p><h1>{{ event.title }}</h1>
+<a class="step" href="#sted">Se invitasjonen ↓</a></div></section>
+<section class="scene location" id="sted">
 {% if satellite %}<img class="satellite" src="{{ satellite }}" referrerpolicy="origin" alt="Satellittkart over {{ event.address }}">{% endif %}
-<div class="welcome-details"><div><time datetime="{{ event.date }}">{{ calendar.label }}</time><h1>{{ event.title }}</h1>
-{% if event.address %}<p class="venue">{{ event.address }}</p>{% endif %}</div>
+<div class="scene-inner"><h2>Her møtes vi</h2><p class="big">{{ event.address or 'Stedet kommer snart' }}</p>
+<a class="step" href="#dato">Se datoen ↓</a></div></section>
+<section class="scene date-scene" id="dato"><div class="scene-inner">
+<h2>Sett av dagen</h2><p><time datetime="{{ event.date }}">{{ calendar.label }}</time></p>
 <table class="calendar"><caption>{{ calendar.month }}</caption>
 <thead><tr>{% for name in ["Ma", "Ti", "On", "To", "Fr", "Lø", "Sø"] %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
 <tbody>{% for week in calendar.weeks %}<tr>{% for day in week %}<td>{% if day == calendar.day %}<strong class="event-day" aria-label="Julebord, {{ calendar.label }}">{{ day }}</strong>{% elif day %}{{ day }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
-</div></section>
-<p class="intro">Hei, {{ invite.guest }}! Kan du bli med?</p>
-<form method="post" class="panel" id="response">
-<input type="hidden" name="event_date" value="{{ event.date }}">
+<a class="step" href="#oppmote">Svar på invitasjonen ↓</a></div></section>
+<form method="post" id="response">
+<input type="hidden" name="story" value="1"><input type="hidden" name="event_date" value="{{ event.date }}">
 <textarea hidden name="event_questions">{{ event.questions }}</textarea>
-<div id="first"><fieldset><legend>Er du ledig denne datoen?</legend>
-{% for v in ["Ja","Nei","Usikker"] %}<label class="choice"><input required type="radio" name="availability" value="{{ v }}" {% if invite.answered_date == event.date and invite.availability == v %}checked{% endif %}>{{ v }}</label>{% endfor %}
-</fieldset><label>Matpreferanser eller allergier <small>Valgfritt</small><textarea name="food">{{ invite.food }}</textarea></label>
-{% if questions %}<button type="button" id="next" hidden>Videre til spørsmål →</button>{% endif %}</div>
-<div id="last">{% for q in questions %}<label>{{ q }} <small>Valgfritt</small><textarea name="q{{ loop.index0 }}">{{ answers[loop.index0] or '' }}</textarea></label>{% endfor %}
-{% if questions %}<button type="button" id="back" class="secondary" hidden>Tilbake</button>{% endif %}<button>Lagre svar og se programmet</button></div>
-</form></div>{% endblock %}
+<section class="scene" id="oppmote"><div class="scene-inner"><fieldset><legend>Kan du komme?</legend><p>{{ calendar.label }}</p>
+{% for v in ["Ja","Nei","Usikker"] %}<label class="answer"><input required type="radio" name="availability" value="{{ v }}" {% if invite.answered_date == event.date and invite.availability == v %}checked{% endif %}>{{ v }}</label>{% endfor %}
+</fieldset></div></section>
+<section class="scene" id="bidrag"><div class="scene-inner"><fieldset><legend>Kan du ta med noe mat?</legend>
+<label class="answer"><input type="radio" name="bring" value="ja" {% if invite.contribution and invite.contribution != 'nei' %}checked{% endif %}>Ja, trekk en julerett til meg</label>
+<label class="answer"><input type="radio" name="bring" value="nei" {% if invite.contribution == 'nei' %}checked{% endif %}>Nei, denne gangen</label>
+</fieldset></div></section>
+<section class="scene globe-scene" id="globus"><div class="scene-inner"><h2>Jul verden rundt</h2>
+<button type="button" id="draw" aria-label="Skyt pilen og trekk en julerett" data-lat="{{ draw.lat }}" data-lon="{{ draw.lon }}">
+<canvas width="360" height="360" aria-hidden="true"></canvas><span>Trykk på globusen</span></button>
+<noscript><p>Retten din vises når du lagrer svaret.</p></noscript>
+<div id="landingssted" class="result" aria-live="polite" data-saved="{{ 'ja' if invite.contribution == draw.id else 'nei' }}">
+<div hidden><p>{{ draw.country }}</p><h3>{{ draw.name }}</h3><p>{{ draw.description }}</p><a class="step" href="#detaljer">Videre ↓</a></div></div></div></section>
+<section class="scene" id="detaljer"><div class="scene-inner"><h2>Før vi ses</h2>
+<label>Matpreferanser eller allergier <small>Valgfritt</small><textarea name="food">{{ invite.food }}</textarea></label>
+{% for q in questions %}<label>{{ q }} <small>Valgfritt</small><textarea name="q{{ loop.index0 }}">{{ answers[loop.index0] or '' }}</textarea></label>{% endfor %}
+<button>Lagre svar og se programmet</button></div></section>
+</form>{% endblock %}

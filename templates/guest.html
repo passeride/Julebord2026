@@ -30,16 +30,16 @@
 {% for v in ["Ja","Nei","Usikker"] %}<label class="answer"><input required type="radio" name="availability" value="{{ v }}" {% if invite.answered_date == event.date and invite.availability == v %}checked{% endif %}>{{ v }}</label>{% endfor %}
 </fieldset><nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#dato">← Tilbake</a><button hidden type="button" class="step" data-next="availability">Neste ↓</button></nav></div></section>
 <section class="scene" id="bidrag"><div class="scene-inner"><fieldset><legend>Kan du ta med noe mat?</legend>
-<label class="answer"><input type="radio" name="bring" value="ja" {% if invite.contribution and invite.contribution != 'nei' %}checked{% endif %}>Ja, trekk en julerett til meg</label>
+{% if has_dishes %}<label class="answer"><input type="radio" name="bring" value="ja" {% if invite.contribution and invite.contribution != 'nei' %}checked{% endif %}>Ja, trekk en julerett til meg</label>{% else %}<p>Det er ingen juleretter klare til trekning ennå.</p>{% endif %}
 <label class="answer"><input type="radio" name="bring" value="nei" {% if invite.contribution == 'nei' %}checked{% endif %}>Nei, denne gangen</label>
 </fieldset><nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#oppmote">← Tilbake</a><button hidden type="button" class="step" data-next="bring">Neste ↓</button></nav></div></section>
 <section class="scene" id="rett"><div class="scene-inner">
 <fieldset><legend>Hva vil du ta med?</legend><p>Så mange har meldt inn hver type rett.</p>
 <div class="menu-options">
-{% for item in menu %}<label class="answer menu-option">
+{% for item in menu %}{% if item.draw %}<label class="answer menu-option">
 <input type="radio" name="category" value="{{ item.id }}" {% if saved_dish and saved_dish.category == item.id %}checked{% endif %}>
 <span class="menu-icon" aria-hidden="true">{{ item.icon }}</span><span>{{ item.label }}<small>{{ item.count }} påmeldt</small></span>
-</label>{% endfor %}
+</label><input type="hidden" name="draw_{{ item.id }}" value="{{ item.draw.id }}">{% endif %}{% endfor %}
 </div></fieldset>
 <nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#bidrag">← Tilbake</a><button hidden type="button" class="step" data-next="category">Til globusen ↓</button></nav>
 </div></section>
@@ -48,10 +48,10 @@
 <div class="globe-orbit" aria-hidden="true"><div class="globe-placeholder">✦</div><canvas width="360" height="360"></canvas></div><span>Trykk på globusen</span></button>
 <noscript><p>Retten din vises når du lagrer svaret.</p></noscript>
 <div id="landingssted" class="result" aria-live="polite">
-{% for item in menu %}{% set dish = item.draw %}
+{% for item in menu %}{% if item.draw %}{% set dish = item.draw %}
 <div hidden data-category="{{ item.id }}" data-lat="{{ dish.lat }}" data-lon="{{ dish.lon }}" data-saved="{{ 'ja' if invite.contribution == dish.id else 'nei' }}">
 {% include "dish-card.html" %}
-</div>{% endfor %}</div>
+</div>{% endif %}{% endfor %}</div>
 <nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#rett">← Tilbake</a><a class="step" id="after-draw" href="#detaljer" hidden>Videre ↓</a></nav></div></section>
 <section class="scene" id="detaljer"><div class="scene-inner"><h2>Før vi ses</h2>
 <label>Matpreferanser eller allergier <small>Valgfritt</small><textarea name="food">{{ invite.food }}</textarea></label>

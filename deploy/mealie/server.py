@@ -1,5 +1,7 @@
 """Read-only Streamable HTTP MCP tools for Einart."""
 import hmac
+import json
+from pathlib import Path
 import os
 
 import uvicorn
@@ -26,6 +28,20 @@ def search_recipes(query: str, limit: int = 10) -> list[dict]:
     """Søk i Mealie etter oppskrifter. Bruk slug fra treffet for å hente hele oppskriften."""
     result = request("/recipes", query={"search": query[:200], "perPage": max(1, min(limit, 30))})
     return [{key: item.get(key) for key in ("name", "slug", "description", "orgURL")} for item in result["items"]]
+
+
+@mcp.tool()
+def search_christmas_recipes(country_code: str = "", query: str = "", limit: int = 15) -> list[dict]:
+    """Søk i Julebords Mealie-utvalg. Landkode er valgfri, for eksempel NO, IT eller JP."""
+    catalogue = Path("/catalogue/mealie-catalogue.json")
+    if not catalogue.exists():
+        return []
+    recipes = json.loads(catalogue.read_text())
+    matches = [item for item in recipes if item.get("active")
+               and (not country_code or item.get("country_code") == country_code.strip().upper())
+               and query.casefold() in item["name"].casefold()]
+    return [{key: item.get(key) for key in ("name", "slug", "country", "category", "mealie_url")}
+            for item in matches[:max(1, min(limit, 30))]]
 
 
 @mcp.tool()

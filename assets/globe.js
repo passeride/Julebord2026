@@ -149,16 +149,19 @@
     section.focus({preventScroll:true});
     section.scrollIntoView({behavior:reduceMotion.matches ? 'instant' : 'smooth', block:'start'});
   }
+  function choice(name) {
+    return form.querySelector(`input[name="${name}"]:checked`)?.value;
+  }
   function sync() {
-    const attending = form.elements.availability.value === 'Ja';
+    const attending = choice('availability') === 'Ja';
     document.getElementById('bidrag').hidden = !attending;
-    const bringing = attending && form.elements.bring.value === 'ja';
+    const bringing = attending && choice('bring') === 'ja';
     document.getElementById('rett').hidden = !bringing;
     for (const input of form.querySelectorAll('[name="category"]')) {
       input.disabled = !bringing;
       input.required = bringing;
     }
-    const card = bringing && [...result.children].find(item => item.dataset.category === form.elements.category.value);
+    const card = bringing && [...result.children].find(item => item.dataset.category === choice('category'));
     if (card !== selected) {
       if (selected) selected.hidden = true;
       selected = card;
@@ -185,11 +188,11 @@
   for (const action of actions) {
     action.hidden = false;
     action.onclick = () => {
-      const attending = form.elements.availability.value === 'Ja';
+      const attending = choice('availability') === 'Ja';
       const bringing = sync();
-      const group = form.elements[action.dataset.next];
-      if (group) {
-        if (!group[0].reportValidity()) return;
+      const input = action.dataset.next && form.querySelector(`input[name="${action.dataset.next}"]`);
+      if (action.dataset.next) {
+        if (!input || !input.reportValidity()) return;
         go(action.dataset.next === 'availability'
           ? (attending ? 'bidrag' : 'detaljer')
           : action.dataset.next === 'bring' ? (bringing ? 'rett' : 'detaljer') : 'globus');

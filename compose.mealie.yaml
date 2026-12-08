@@ -11,9 +11,9 @@ services:
     volumes:
       - mealie_data:/app/data
 
-  mealie-sync:
+  mealie-catalogue:
+    restart: unless-stopped
     image: python:3.12-slim
-    profiles: [tools]
     depends_on: [mealie]
     environment:
       MEALIE_API_TOKEN: ${MEALIE_API_TOKEN:-}
@@ -22,7 +22,7 @@ services:
     volumes:
       - ./deploy/mealie:/opt/mealie:ro
       - ./data:/catalogue
-    command: ["python", "/opt/mealie/sync.py"]
+    command: ["python", "/opt/mealie/catalogue.py"]
 
   mealie-mcp:
     build: ./deploy/mealie
@@ -30,6 +30,8 @@ services:
     depends_on: [mealie]
     ports:
       - "127.0.0.1:8082:8000"
+    volumes:
+      - ./data:/catalogue:ro
     environment:
       MEALIE_API_TOKEN: ${MEALIE_MCP_API_TOKEN:-}
       MEALIE_MCP_KEY: ${MEALIE_MCP_KEY:-}

@@ -7,3 +7,7 @@
 /data/mealie-links.tmp
 /data/.mealie-sync.lock
 __pycache__/
+/data/mealie-catalogue.json
+/data/mealie-catalogue.tmp
+/data/mealie-legacy.json
+/data/.mealie-legacy.*

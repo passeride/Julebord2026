@@ -1,7 +1,7 @@
 mod dishes;
 mod portraits;
 use axum::{
-    extract::{Form, Path, Request, State}, http::{header, HeaderValue, StatusCode},
+    extract::{Form, Path, Query, Request, State}, http::{header, HeaderValue, StatusCode},
     middleware::{self, Next}, response::{Html, IntoResponse, Redirect, Response},
     routing::get, Router,
 };
@@ -17,7 +17,6 @@ use uuid::Uuid;
 
 #[derive(Clone)]
 struct App {
-    dishes: Arc<dishes::Catalogue>,
     db: SqlitePool,
     templates: Arc<Environment<'static>>,
     origin: String,
@@ -124,12 +123,17 @@ async fn dashboard(State(app): State<App>) -> Result<Html<String>> {
     app.render("admin.html", context!(events, csrf => app.csrf))
 }
 
-async fn dish_library(State(app): State<App>) -> Result<Html<String>> {
+#[derive(Deserialize)]
+struct DishFilter { country: Option<String> }
+
+async fn dish_library(State(app): State<App>, Query(filter): Query<DishFilter>) -> Result<Html<String>> {
+    let catalogue = dishes::Catalogue::read().map_err(internal)?;
+    let selected = filter.country.as_deref().filter(|value| !value.is_empty());
     let categories: Vec<_> = dishes::CATEGORIES.into_iter().map(|(id, label, icon)| {
-        let dishes: Vec<_> = app.dishes.in_category(id).collect();
+        let dishes: Vec<_> = catalogue.in_category(id).filter(|dish| selected.is_none_or(|code| dish.country_code == code)).collect();
         context!(id, label, icon, dishes)
     }).collect();
-    app.render("dish-library.html", context!(categories))
+    app.render("dish-library.html", context!(categories, countries => catalogue.countries(), selected))
 }
 
 fn event_values(f: &NewEvent) -> Result<(String, String)> {
@@ -204,18 +208,19 @@ async fn new_event(State(app): State<App>, Form(f): Form<NewEvent>) -> Result<Re
     Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
 }
 
-async fn menu(app: &App, event: &Event, token: &str, previous: Option<&str>) -> Result<Vec<minijinja::Value>> {
+async fn menu(app: &App, catalogue: &dishes::Catalogue, event: &Event, token: &str, previous: Option<&str>) -> Result<Vec<minijinja::Value>> {
     let saved: Vec<Option<String>> = sqlx::query_scalar("SELECT contribution FROM invites
         WHERE event_id=? AND answered_date=? AND availability='Ja' AND contribution IS NOT NULL")
         .bind(event.id).bind(&event.date).fetch_all(&app.db).await.map_err(internal)?;
     Ok(dishes::CATEGORIES.into_iter().map(|(id, label, icon)| {
-        let count = saved.iter().filter_map(|value| app.dishes.saved(value.as_deref()))
+        let count = saved.iter().filter_map(|value| catalogue.saved(value.as_deref()))
             .filter(|dish| dish.category == id).count();
-        context!(id, label, icon, count, draw => app.dishes.draw(token, id, previous))
+        context!(id, label, icon, count, draw => catalogue.draw(token, id, previous))
     }).collect())
 }
 
 async fn manage(State(app): State<App>, Path(id): Path<i64>) -> Result<Html<String>> {
+    let catalogue = dishes::Catalogue::read().map_err(internal)?;
     let event = app.event(id).await?;
     let invites: Vec<Invite> = sqlx::query_as("SELECT * FROM invites WHERE event_id=? ORDER BY guest, rowid")
         .bind(id).fetch_all(&app.db).await.map_err(internal)?;
@@ -223,9 +228,9 @@ async fn manage(State(app): State<App>, Path(id): Path<i64>) -> Result<Html<Stri
     let mut rows = Vec::new();
     for invite in invites {
         let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
-        rows.push(context!(url => format!("{}/i/{}", app.origin, invite.token), dish => app.dishes.saved(invite.contribution.as_deref()), invite, answers));
+        rows.push(context!(url => format!("{}/i/{}", app.origin, invite.token), dish => catalogue.saved(invite.contribution.as_deref()), invite, answers));
     }
-    app.render("manage.html", context!(event, answered, menu => menu(&app, &event, "", None).await?, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
+    app.render("manage.html", context!(event, answered, menu => menu(&app, &catalogue, &event, "", None).await?, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
 }
 
 async fn new_invite(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<NewInvite>) -> Result<Redirect> {
@@ -239,17 +244,19 @@ async fn new_invite(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<N
 }
 
 async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Html<String>> {
+    let catalogue = dishes::Catalogue::read().map_err(internal)?;
     let invite = app.invitation(&token).await?;
     let event = app.event(invite.event_id).await?;
     let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
     let questions: Vec<_> = event.questions.lines().collect();
-    app.render("guest.html", context!(event, invite, questions, answers, menu => menu(&app, &event, &token, invite.contribution.as_deref()).await?, saved_dish => app.dishes.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?,
+    app.render("guest.html", context!(event, invite, questions, answers, menu => menu(&app, &catalogue, &event, &token, invite.contribution.as_deref()).await?, saved_dish => catalogue.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?, has_dishes => dishes::CATEGORIES.iter().any(|(id, _, _)| catalogue.draw(&token, id, invite.contribution.as_deref()).is_some()),
         map_search => format!("https://www.openstreetmap.org/search?{}",
             url::form_urlencoded::Serializer::new(String::new()).append_pair("query", &event.address).finish()),
         satellite => satellite_url(&event.address, app.maps_key.as_deref())))
 }
 
 async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): Form<HashMap<String,String>>) -> Result<Redirect> {
+    let catalogue = dishes::Catalogue::read().map_err(internal)?;
     let invite = app.invitation(&token).await?;
     let event = app.event(invite.event_id).await?;
     let choice = f.get("availability").map(String::as_str).ok_or(BAD)?;
@@ -262,7 +269,11 @@ async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): For
     let contribution = match (choice, f.get("bring").map(String::as_str)) {
         ("Ja", Some("ja")) => {
             let category = f.get("category").map(String::as_str).ok_or(BAD)?;
-            Some(app.dishes.draw(&token, category, invite.contribution.as_deref()).ok_or(BAD)?.id.as_str())
+            let dish = catalogue.draw(&token, category, invite.contribution.as_deref()).ok_or(BAD)?;
+            if f.get(&format!("draw_{category}")).is_some_and(|shown| *shown != dish.id) {
+                return Err((StatusCode::CONFLICT, "Menyen er endret. Last inn invitasjonen på nytt for å trekke igjen."));
+            }
+            Some(dish.id.as_str())
         },
         ("Ja", Some("nei")) => Some("nei"),
         ("Ja", None) if !f.contains_key("story") => invite.contribution.as_deref(),
@@ -283,16 +294,16 @@ async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): For
 }
 
 async fn program(State(app): State<App>, Path(token): Path<String>) -> Result<Response> {
+    let catalogue = dishes::Catalogue::read().map_err(internal)?;
     let invite = app.invitation(&token).await?;
     if invite.availability.is_none() { return Ok(Redirect::to(&format!("/i/{token}")).into_response()); }
     let event = app.event(invite.event_id).await?;
     Ok(app.render("program.html", context!(event, invite, portraits => portraits::gallery(&app, &token, event.id).await?,
-        dish => app.dishes.saved(invite.contribution.as_deref())))?.into_response())
+        dish => catalogue.saved(invite.contribution.as_deref())))?.into_response())
 }
 
 #[tokio::main]
 async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
-    let dishes = Arc::new(dishes::Catalogue::load(std::path::Path::new("data/dishes.json"))?);
     let password = env::var("ADMIN_PASSWORD")?;
     if password.len()<16 { return Err("ADMIN_PASSWORD må ha minst 16 tegn".into()); }
     let public = url::Url::parse(&env::var("PUBLIC_URL")?)?;
@@ -328,7 +339,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     macro_rules! template { ($name:literal) => { templates.add_template($name, include_str!(concat!("../templates/", $name)))? }; }
     template!("base.html"); template!("admin.html"); template!("manage.html");
     template!("event-fields.html"); template!("guest.html"); template!("dish-card.html"); template!("dish-library.html"); template!("program.html");
-    let app = App { db, dishes, templates: Arc::new(templates), origin: public.origin().ascii_serialization(),
+    let app = App { db, templates: Arc::new(templates), origin: public.origin().ascii_serialization(),
         maps_key: env::var("MAPS_STATIC_API_KEY").ok().filter(|s| !s.is_empty()),
         auth_hash: Sha256::digest(format!("admin:{password}")).into(), csrf: Uuid::new_v4().to_string() };
     let admin = Router::new().route("/admin", get(dashboard).post(new_event))

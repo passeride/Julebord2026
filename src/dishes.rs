@@ -1,14 +1,18 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::{HashMap, HashSet}, fs, io, path::Path};
+use std::{collections::HashSet, fs, io, path::Path};
 
 #[derive(Deserialize, Serialize)]
 pub struct Dish {
     pub category: String,
     pub flag: String,
     pub recipe: String,
-    #[serde(skip_deserializing)]
     pub mealie_url: Option<String>,
+    expires_at: Option<i64>,
+    #[serde(default)]
+    pub country_code: String,
+    #[serde(default)]
+    active: bool,
     pub id: String,
     pub country: String,
     pub name: String,
@@ -23,72 +27,51 @@ pub const CATEGORIES: [(&str, &str, &str); 3] = [
     ("dessert", "Dessert", "🍰"),
 ];
 
-#[derive(Deserialize)]
-struct MealieLink {
-    source: String,
-    url: Option<String>,
-    expires_at: Option<i64>,
-}
-
 pub struct Catalogue(Vec<Dish>);
 
-fn load_mealie_links(path: &Path) -> HashMap<String, MealieLink> {
-    let links_path = path.with_file_name("mealie-links.json");
-    match fs::read(&links_path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|error| {
-            eprintln!("{}: {error}", links_path.display());
-            HashMap::new()
-        }),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => HashMap::new(),
-        Err(error) => {
-            eprintln!("{}: {error}", links_path.display());
-            HashMap::new()
-        }
-    }
-}
-
 impl Catalogue {
-    pub fn load(path: &Path) -> io::Result<Self> {
-        let bytes = fs::read(path).map_err(|err| {
-            io::Error::new(err.kind(), format!("{}: {err}", path.display()))
-        })?;
-        let invalid = |message: &str| {
-            io::Error::new(io::ErrorKind::InvalidData, format!("{}: {message}", path.display()))
-        };
-        let mut dishes: Vec<Dish> = serde_json::from_slice(&bytes)
-            .map_err(|err| invalid(&err.to_string()))?;
+    pub fn read() -> io::Result<Self> {
+        let mut recipes = Self::load(Path::new("data/mealie-catalogue.json"))?;
+        let legacy = Self::load(Path::new("data/mealie-legacy.json"))?;
+        let existing: HashSet<_> = recipes.0.iter().map(|dish| dish.id.clone()).collect();
+        recipes.0.extend(legacy.0.into_iter().filter(|dish| !existing.contains(&dish.id)).map(|mut dish| {
+            dish.active = false;
+            dish
+        }));
+        Ok(recipes)
+    }
 
+    fn load(path: &Path) -> io::Result<Self> {
+        let bytes = match fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self(Vec::new())),
+            Err(error) => return Err(error),
+        };
+        let mut dishes: Vec<Dish> = serde_json::from_slice(&bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         let mut ids = HashSet::new();
-        for dish in &dishes {
-            if dish.id.trim().is_empty() || !ids.insert(&dish.id) {
-                return Err(invalid(&format!("Tom eller duplisert rett-ID: {:?}", dish.id)));
-            }
-            if !CATEGORIES.iter().any(|(id, _, _)| *id == dish.category.as_str()) {
-                return Err(invalid(&format!("Ukjent kategori for {}", dish.id)));
-            }
-            if !(-90.0..=90.0).contains(&dish.lat) || !(-180.0..=180.0).contains(&dish.lon) {
-                return Err(invalid(&format!("Ugyldig posisjon for {}", dish.id)));
-            }
-        }
-        let mut links = load_mealie_links(path);
         let now = chrono::Utc::now().timestamp();
         for dish in &mut dishes {
-            let Some(link) = links.remove(&dish.id) else { continue };
-            if link.source == dish.recipe && link.expires_at.is_some_and(|expiry| expiry > now) {
-                dish.mealie_url = link.url.filter(|url| url.starts_with("https://oppskrifter.xn--langy-yua.com/"));
+            if dish.id.trim().is_empty() || !ids.insert(dish.id.clone())
+                || !CATEGORIES.iter().any(|(id, _, _)| *id == dish.category.as_str())
+                || !(-90.0..=90.0).contains(&dish.lat) || !(-180.0..=180.0).contains(&dish.lon)
+            {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, format!("Ugyldig rett i {}: {}", path.display(), dish.id)));
             }
+            dish.mealie_url = dish.mealie_url.take().filter(|url| {
+                url.starts_with("https://oppskrifter.xn--langy-yua.com/") &&
+                    dish.expires_at.is_some_and(|expiry| expiry > now)
+            });
         }
-        let catalogue = Self(dishes);
-        for (category, _, _) in CATEGORIES {
-            if catalogue.in_category(category).next().is_none() {
-                return Err(invalid(&format!("Ingen retter i kategorien {category}")));
-            }
-        }
-        Ok(catalogue)
+        Ok(Self(dishes))
+    }
+
+    pub fn countries(&self) -> std::collections::BTreeMap<&str, &str> {
+        self.0.iter().filter(|dish| dish.active)
+            .map(|dish| (dish.country_code.as_str(), dish.country.as_str())).collect()
     }
 
     pub fn in_category<'a, 'b>(&'a self, category: &'b str) -> impl Iterator<Item = &'a Dish> + use<'a, 'b> {
-        self.0.iter().filter(move |dish| dish.category == category)
+        self.0.iter().filter(move |dish| dish.active && dish.category == category)
     }
 
     pub fn saved(&self, id: Option<&str>) -> Option<&Dish> {

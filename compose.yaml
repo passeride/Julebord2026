@@ -5,6 +5,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     environment:
+      MAPS_STATIC_API_KEY: ${MAPS_STATIC_API_KEY:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Sett ADMIN_PASSWORD i .env}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
     volumes:

@@ -41,6 +41,12 @@ docker compose -f compose.yaml -f compose.https.yaml ps
 docker compose -f compose.yaml -f compose.https.yaml run --rm --entrypoint certbot certbot renew --dry-run
 ```
 
+## Adresse og satellittkart
+
+Legg inn gateadresse, postnummer og sted når du oppretter julebordet, eller oppdater adressen under arrangementet. Alle personlige lenker viser den nye adressen. Kalenderen bruker mandag som første ukedag.
+
+Et valgfritt satellittkart fra Google kan vises øverst på invitasjonen. Aktiver Maps Static API med fakturering, begrens nettlesernøkkelen til nettstedets domene og Maps Static API, og sett `MAPS_STATIC_API_KEY` i .env. Kjør `docker compose up -d web` etterpå. Når kartet er aktivt, sender nettleseren arrangementsadressen til Google for å hente bildet. Uten nøkkel vises adresse og kalender alene.
+
 ## Verifisering
 
 Med appen i gang kan du kjøre `ADMIN_PASSWORD='ditt passord' python3 tests/smoke.py` mot localhost:8080. Testen oppretter et eget arrangement og en testgjest.

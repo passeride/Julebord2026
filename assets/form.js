@@ -30,3 +30,8 @@ if (next) {
     next.focus();
   };
 }
+const satellite = document.querySelector('.satellite');
+if (satellite) {
+  satellite.addEventListener('error', () => { satellite.hidden = true; });
+  if (satellite.complete && !satellite.naturalWidth) satellite.hidden = true;
+}

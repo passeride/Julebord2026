@@ -4,7 +4,7 @@ use axum::{
     routing::get, Router,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use minijinja::{context, Environment};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -18,6 +18,7 @@ struct App {
     db: SqlitePool,
     templates: Arc<Environment<'static>>,
     origin: String,
+    maps_key: Option<String>,
     auth_hash: [u8; 32],
     csrf: String,
 }
@@ -33,16 +34,58 @@ fn internal(e: impl std::fmt::Display) -> Error {
 }
 
 #[derive(Serialize, FromRow)]
-struct Event { id: i64, title: String, date: String, program: String, questions: String }
+struct Event { address: String, id: i64, title: String, date: String, program: String, questions: String }
 #[derive(Serialize, FromRow)]
 struct Invite {
     token: String, event_id: i64, guest: String, availability: Option<String>,
     food: String, answers: String,
 }
 #[derive(Deserialize)]
-struct NewEvent { title: String, date: String, program: String, questions: String, csrf: String }
+struct NewEvent { #[serde(default)] address: String, title: String, date: String, program: String, questions: String, csrf: String }
 #[derive(Deserialize)]
 struct NewInvite { guest: String, csrf: String }
+
+#[derive(Deserialize)]
+struct AddressForm { csrf: String, address: String }
+
+fn address(value: &str) -> Result<&str> {
+    let value = value.trim();
+    if value.chars().count() > 300 { return Err(BAD); }
+    Ok(value)
+}
+
+fn calendar(value: &str) -> Result<minijinja::Value> {
+    const MONTHS: [&str; 12] = ["januar", "februar", "mars", "april", "mai", "juni",
+        "juli", "august", "september", "oktober", "november", "desember"];
+    const DAYS: [&str; 7] = ["mandag", "tirsdag", "onsdag", "torsdag", "fredag", "lørdag", "søndag"];
+    let date = NaiveDate::parse_from_str(value, "%Y-%m-%d").map_err(internal)?;
+    let first = date.with_day(1).ok_or(BAD)?;
+    let offset = first.weekday().num_days_from_monday() as usize;
+    let mut cells = vec![None; offset];
+    cells.extend((1..=31).take_while(|&day| first.with_day(day).is_some()).map(Some));
+    cells.resize(cells.len().next_multiple_of(7), None);
+    let weeks: Vec<_> = cells.chunks(7).collect();
+    let month = format!("{} {}", MONTHS[date.month0() as usize], date.year());
+    let day = date.day();
+    let label = format!("{} {}. {month}", DAYS[date.weekday().num_days_from_monday() as usize], day);
+    Ok(context!(month, day, label, weeks))
+}
+
+fn satellite_url(address: &str, key: Option<&str>) -> Option<String> {
+    let key = key.filter(|_| !address.is_empty())?;
+    let mut url = url::Url::parse("https://maps.googleapis.com/maps/api/staticmap").ok()?;
+    url.query_pairs_mut().extend_pairs([("center", address), ("markers", address), ("zoom", "16"),
+        ("size", "640x300"), ("scale", "2"), ("maptype", "satellite"), ("key", key)]);
+    Some(url.into())
+}
+
+async fn update_address(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<AddressForm>) -> Result<Redirect> {
+    app.check_csrf(&f.csrf)?;
+    let result = sqlx::query("UPDATE events SET address=? WHERE id=?")
+        .bind(address(&f.address)?).bind(id).execute(&app.db).await.map_err(internal)?;
+    if result.rows_affected() == 0 { return Err(MISSING); }
+    Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
+}
 
 impl App {
     fn render(&self, name: &str, data: minijinja::Value) -> Result<Html<String>> {
@@ -86,8 +129,8 @@ async fn new_event(State(app): State<App>, Form(f): Form<NewEvent>) -> Result<Re
         || f.program.len()>8000 || questions.len()>5 || questions.iter().any(|q| q.len()>500) {
         return Err(BAD);
     }
-    let id = sqlx::query("INSERT INTO events(title,date,program,questions) VALUES(?,?,?,?)")
-        .bind(f.title.trim()).bind(date.to_string()).bind(f.program.trim()).bind(questions.join("\n"))
+    let id = sqlx::query("INSERT INTO events(title,date,program,questions,address) VALUES(?,?,?,?,?)")
+        .bind(f.title.trim()).bind(date.to_string()).bind(f.program.trim()).bind(questions.join("\n")).bind(address(&f.address)?)
         .execute(&app.db).await.map_err(internal)?.last_insert_rowid();
     Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
 }
@@ -119,7 +162,8 @@ async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Html
     let event = app.event(invite.event_id).await?;
     let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
     let questions: Vec<_> = event.questions.lines().collect();
-    app.render("guest.html", context!(event, invite, questions, answers))
+    app.render("guest.html", context!(event, invite, questions, answers, calendar => calendar(&event.date)?,
+        satellite => satellite_url(&event.address, app.maps_key.as_deref())))
 }
 
 async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): Form<HashMap<String,String>>) -> Result<Redirect> {
@@ -157,15 +201,25 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let options = SqliteConnectOptions::from_str("sqlite:///data/julebord.sqlite")?
         .create_if_missing(true).foreign_keys(true).busy_timeout(Duration::from_secs(5));
     let db = SqlitePool::connect_with(options).await?;
-    sqlx::raw_sql(include_str!("schema.sql")).execute(&db).await?;
+    let mut migration = db.begin_with("BEGIN IMMEDIATE").await?;
+    sqlx::raw_sql(include_str!("schema.sql")).execute(&mut *migration).await?;
+    let has_address: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_table_info('events') WHERE name='address')")
+        .fetch_one(&mut *migration).await?;
+    if !has_address {
+        sqlx::query("ALTER TABLE events ADD COLUMN address TEXT NOT NULL DEFAULT ''")
+            .execute(&mut *migration).await?;
+    }
+    migration.commit().await?;
     let mut templates = Environment::new();
     macro_rules! template { ($name:literal) => { templates.add_template($name, include_str!(concat!("../templates/", $name)))? }; }
     template!("base.html"); template!("admin.html"); template!("manage.html");
     template!("guest.html"); template!("program.html");
     let app = App { db, templates: Arc::new(templates), origin: public.origin().ascii_serialization(),
+        maps_key: env::var("MAPS_STATIC_API_KEY").ok().filter(|s| !s.is_empty()),
         auth_hash: Sha256::digest(format!("admin:{password}")).into(), csrf: Uuid::new_v4().to_string() };
     let admin = Router::new().route("/admin", get(dashboard).post(new_event))
         .route("/admin/arrangement/{id}", get(manage).post(new_invite))
+        .route("/admin/arrangement/{id}/adresse", axum::routing::post(update_address))
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize));
     let router = admin.route("/", get(|| async { Redirect::to("/admin") }))
         .route("/i/{token}", get(guest).post(respond)).route("/i/{token}/program", get(program))
@@ -174,7 +228,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .layer(middleware::map_response(|mut r: Response| async move {
             r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             r.headers_mut().insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));
+            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; img-src 'self' https://maps.googleapis.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));
             r
         })).with_state(app);
     axum::serve(tokio::net::TcpListener::bind("0.0.0.0:8080").await?, router).await?;

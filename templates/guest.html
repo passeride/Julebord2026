@@ -1,6 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Invitasjon · {{ event.title }}{% endblock %}
-{% block body %}<div class="narrow"><time>{{ event.date }}</time><h1>{{ event.title }}</h1>
+{% block body %}<div class="narrow">
+<section class="welcome">
+{% if satellite %}<img class="satellite" src="{{ satellite }}" referrerpolicy="origin" alt="Satellittkart over {{ event.address }}">{% endif %}
+<div class="welcome-details"><div><time datetime="{{ event.date }}">{{ calendar.label }}</time><h1>{{ event.title }}</h1>
+{% if event.address %}<p class="venue">{{ event.address }}</p>{% endif %}</div>
+<table class="calendar"><caption>{{ calendar.month }}</caption>
+<thead><tr>{% for name in ["Ma", "Ti", "On", "To", "Fr", "Lø", "Sø"] %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead>
+<tbody>{% for week in calendar.weeks %}<tr>{% for day in week %}<td>{% if day == calendar.day %}<strong class="event-day" aria-label="Julebord, {{ calendar.label }}">{{ day }}</strong>{% elif day %}{{ day }}{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+</div></section>
 <p class="intro">Hei, {{ invite.guest }}! Kan du bli med?</p>
 <form method="post" class="panel" id="response">
 <div id="first"><fieldset><legend>Er du ledig denne datoen?</legend>

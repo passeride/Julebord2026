@@ -26,7 +26,14 @@ def recipes():
     while True:
         result = request("/recipes", query={"page": page, "perPage": 100})
         yield from result["items"]
-        if page >= result["totalPages"]:
+        total_pages = result.get("total_pages", result.get("totalPages"))
+        if total_pages is None and "next" not in result:
+            raise ValueError("Mealie-svaret mangler informasjon om neste side.")
+        if total_pages is not None:
+            has_next_page = page < total_pages
+        else:
+            has_next_page = bool(result["next"])
+        if not has_next_page:
             return
         page += 1
 

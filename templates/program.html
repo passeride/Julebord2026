@@ -1,7 +1,30 @@
 {% extends "base.html" %}
 {% block title %}Program · {{ event.title }}{% endblock %}
+{% block pageclass %}afterparty{% endblock %}
+{% block scripts %}<script defer src="/portrett.js"></script>{% endblock %}
 {% block body %}<div class="narrow"><time>{{ event.date }}</time><h1>{{ event.title }}</h1>
 {% if event.address %}<p>{{ event.address }}</p>{% endif %}
 <p class="intro">Takk, {{ invite.guest }}. Svaret ditt er lagret.</p><section class="panel"><h2>Kveldens program</h2><p class="program">{{ event.program }}</p></section>
 {% if dish %}<p><b>Tar med mat</b><br>{{ dish.name }} · {{ dish.country }}</p>{% elif invite.contribution == 'nei' %}<p>Tar ikke med mat.</p>{% endif %}
-<p>Ledig {{ invite.answered_date }}: <strong>{{ invite.availability }}</strong> · <a href="/i/{{ invite.token }}">Endre svaret ditt</a></p></div>{% endblock %}
+<p>Ledig {{ invite.answered_date }}: <strong>{{ invite.availability }}</strong> · <a href="/i/{{ invite.token }}">Endre svaret ditt</a></p>
+<section class="panel portrait-panel" id="portretter" data-endpoint="/i/{{ invite.token }}/portrett">
+<h2>Juleportretter</h2>
+{% if portraits %}<div class="portrait-grid">
+{% for portrait in portraits %}<figure><img loading="lazy" src="/i/{{ invite.token }}/portrett/{{ portrait.id }}" alt="Portrett av {{ portrait.guest }}"><figcaption>{{ portrait.guest }}</figcaption></figure>{% endfor %}
+</div>{% endif %}
+<div hidden id="portrait-controls">
+<p>Legg igjen en julehilsen i bildeform. Portrettet er frivillig og vises for andre inviterte som har svart. Du kan fjerne det når som helst.</p>
+<button type="button" id="camera" class="secondary">Åpne kamera</button>
+<label>Velg bilde fra mobilen <input type="file" id="picture" accept="image/*"></label>
+<video id="viewfinder" autoplay muted playsinline hidden></video>
+<button type="button" id="capture" hidden>Ta bilde</button>
+<button type="button" id="close-camera" class="secondary" hidden>Lukk kamera</button>
+<div id="review" hidden>
+<img id="preview" alt="Forhåndsvisning av ditt juleportrett">
+<label><input id="consent" type="checkbox"> Jeg vil dele dette bildet med de andre inviterte.</label>
+<button type="button" id="publish" disabled>Del portrett</button>
+<button type="button" id="discard" class="secondary">Forkast bildet</button>
+</div>
+{% for portrait in portraits %}{% if portrait.own %}<button type="button" id="remove-portrait" class="secondary">Fjern mitt delte portrett</button>{% endif %}{% endfor %}
+<p id="photo-status" role="status"></p>
+</div></section></div>{% endblock %}

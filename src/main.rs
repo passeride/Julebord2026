@@ -1,4 +1,5 @@
 mod dishes;
+mod portraits;
 use axum::{
     extract::{Form, Path, Request, State}, http::{header, HeaderValue, StatusCode},
     middleware::{self, Next}, response::{Html, IntoResponse, Redirect, Response},
@@ -262,7 +263,8 @@ async fn program(State(app): State<App>, Path(token): Path<String>) -> Result<Re
     let invite = app.invitation(&token).await?;
     if invite.availability.is_none() { return Ok(Redirect::to(&format!("/i/{token}")).into_response()); }
     let event = app.event(invite.event_id).await?;
-    Ok(app.render("program.html", context!(event, invite, dish => dishes::saved(invite.contribution.as_deref())))?.into_response())
+    Ok(app.render("program.html", context!(event, invite, portraits => portraits::gallery(&app, &token, event.id).await?,
+        dish => dishes::saved(invite.contribution.as_deref())))?.into_response())
 }
 
 #[tokio::main]
@@ -315,6 +317,14 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize));
     let router = admin.route("/", get(|| async { Redirect::to("/admin") }))
         .route("/i/{token}", get(guest).post(respond)).route("/i/{token}/program", get(program))
+        .route("/i/{token}/portrett", axum::routing::post(portraits::save).delete(portraits::remove))
+        .route("/i/{token}/portrett/{id}", get(portraits::photo))
+        .route("/vinter.webp", get(|| async {
+            ([(header::CONTENT_TYPE, "image/webp")],
+                &include_bytes!("../assets/winter.webp")[..])
+        }))
+        .route("/vinter.js", get(|| async { ([(header::CONTENT_TYPE,"text/javascript")], include_str!("../assets/winter.js")) }))
+        .route("/portrett.js", get(|| async { ([(header::CONTENT_TYPE,"text/javascript")], include_str!("../assets/portrait.js")) }))
         .route("/globus.js", get(|| async { ([(header::CONTENT_TYPE,"text/javascript")], include_str!("../assets/globe.js")) }))
         .route("/land.json", get(|| async { ([(header::CONTENT_TYPE,"application/json")], include_str!("../assets/land.json")) }))
         .route("/stil.css", get(|| async { ([(header::CONTENT_TYPE,"text/css")], include_str!("../assets/style.css")) }))
@@ -322,7 +332,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .layer(middleware::map_response(|mut r: Response| async move {
             r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             r.headers_mut().insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; img-src 'self' https://maps.googleapis.com; frame-src https://www.openstreetmap.org; connect-src 'self' https://api.kartverket.no; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));
+            r.headers_mut().insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'self'; img-src 'self' blob: https://maps.googleapis.com; frame-src https://www.openstreetmap.org; connect-src 'self' https://api.kartverket.no; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"));
             r
         })).with_state(app);
     axum::serve(tokio::net::TcpListener::bind("0.0.0.0:8080").await?, router).await?;

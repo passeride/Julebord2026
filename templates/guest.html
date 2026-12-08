@@ -1,11 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Invitasjon · {{ event.title }}{% endblock %}
 {% block pageclass %}invitation{% endblock %}
-{% block scripts %}<script defer src="/globus.js"></script>{% endblock %}
+{% block scripts %}<script defer src="/vinter.js"></script><script defer src="/globus.js"></script>{% endblock %}
 {% block body %}
-<section class="scene cover" id="velkommen"><div class="scene-inner">
+<section class="scene cover" id="velkommen">
+<div class="winter-art" aria-hidden="true"></div><canvas id="snow" aria-hidden="true"></canvas>
+<div class="scene-inner">
 <p>En invitasjon til {{ invite.guest }}</p><h1>{{ event.title }}</h1>
-<a class="step" href="#sted">Se invitasjonen ↓</a></div></section>
+<a class="step" href="#sted">Åpne invitasjonen <span aria-hidden="true">↓</span></a>
+<button type="button" class="motion-toggle" hidden>Aktiver tilt</button></div></section>
 <section class="scene location" id="sted">
 {% if satellite %}<img class="satellite" src="{{ satellite }}" referrerpolicy="origin" alt="Satellittkart over {{ event.address }}">{% endif %}
 {% if event.address and not satellite %}<div id="street-map" data-address="{{ event.address }}" hidden></div>{% endif %}

@@ -53,6 +53,8 @@ Et valgfritt satellittkart fra Google kan vises øverst på invitasjonen. Aktive
 
 Gjesten ruller fra velkomst til sted, kalender og svar. Ved ja til både oppmøte og matbidrag kan gjesten trykke på globusen. Invitasjonslenken bestemmer trekningen, og «Lagre svar» registrerer retten i gjestelisten. Utvalget består av tradisjonelle juleretter fra elleve land. Globusen bruker lokale kystlinjer fra [Natural Earth](https://www.naturalearthdata.com/) og fungerer uten kartnøkkel. Ved redusert bevegelse vises landingen med en gang.
 
+Etter at gjesten har svart, kan de bruke kamera eller velge en lokal bildefil til juleportrettet. Bildet deles først etter forhåndsvisning og eget samtykke. Andre inviterte til samme arrangement som har svart, kan se det på programsiden. Gjesten kan fjerne sitt bilde der. Portrettet lagres i SQLite, og slettes sammen med invitasjonen. Kamera og mobilsensorer krever vanligvis HTTPS i nettleseren.
+
 ## Verifisering
 
 Med appen i gang kan du kjøre `ADMIN_PASSWORD='ditt passord' python3 tests/smoke.py` mot localhost:8080. Testen oppretter et eget arrangement og en testgjest.

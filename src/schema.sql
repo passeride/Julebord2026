@@ -14,3 +14,8 @@ CREATE TABLE IF NOT EXISTS invites (
   answers TEXT NOT NULL DEFAULT '[]'
 );
 CREATE INDEX IF NOT EXISTS invites_by_event ON invites(event_id);
+CREATE TABLE IF NOT EXISTS portraits (
+  token TEXT NOT NULL PRIMARY KEY REFERENCES invites(token) ON DELETE CASCADE,
+  id TEXT NOT NULL UNIQUE,
+  jpeg BLOB NOT NULL
+);

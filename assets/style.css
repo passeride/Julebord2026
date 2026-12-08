@@ -11,3 +11,10 @@
 .calendar th{font-size:.75rem;color:#5b6258}.calendar td{width:1.8rem;height:1.8rem;font-size:.85rem}
 .event-day{display:inline-grid;place-items:center;background:var(--wine);color:white;border-radius:50%;width:1.7rem;height:1.7rem}
 @media(max-width:550px){.welcome-details{grid-template-columns:1fr}.calendar{width:100%}}
+
+details{border-top:1px solid var(--line);margin-top:1rem;padding-top:.8rem}
+summary{cursor:pointer;font-weight:650;color:var(--pine)}
+details form{margin-top:1rem}
+details form+form{border-top:1px solid var(--line);padding-top:1rem}
+.entry input[type=checkbox],.panel input[type=checkbox]{display:inline;width:auto;margin:0 .3rem 0 0}
+button.danger{background:var(--wine);border-color:var(--wine)}

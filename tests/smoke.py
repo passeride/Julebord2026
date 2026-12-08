@@ -69,3 +69,29 @@ for choice in ("Ja", "Nei"):
     assert all(word in page for word in [choice, "Glutenfritt", "Romjulsdrøm"])
 denied("/i/ugyldig", 404)
 print("Invitasjonsflyten er verifisert.")
+
+# Use a separate event for destructive CRUD checks.
+details = dict(csrf=csrf, title="CRUD-test", date="2026-12-12", address="Molde",
+               program="Middag", questions="Sang?")
+other, _ = visit("/admin", details, True)
+_, page = visit(other, dict(csrf=csrf, guest="Anna"), True)
+url = next(urlsplit(f["value"]).path for f in Inputs(page).fields if "readonly" in f)
+guest_admin = other + "/gjest/" + url.rsplit("/", 1)[1]
+visit(guest_admin + "/rediger", dict(csrf=csrf, guest="Anne"), True)
+assert "Anne" in visit(url)[1]
+visit(url, dict(availability="Ja", q0="Julenatt"))
+details.update(date="2026-12-13", title="Ny tittel")
+_, page = visit(other + "/rediger", details, True)
+assert "gjaldt 2026-12-12" in page and "Ny tittel" in page
+denied(other + "/rediger", 409, data=dict(details, questions="Ny?"), admin=True)
+denied(url, 409, data=dict(availability="Nei", event_date="2026-12-12"))
+denied(guest_admin + "/slett", 400, data=dict(csrf=csrf), admin=True)
+visit(guest_admin + "/slett", dict(csrf=csrf, confirm="ja"), True)
+denied(url, 404)
+_, page = visit(other, dict(csrf=csrf, guest="Test"), True)
+url = next(urlsplit(f["value"]).path for f in Inputs(page).fields if "readonly" in f)
+visit(other + "/slett", dict(csrf=csrf, confirm="ja"), True)
+denied(other, 404, admin=True)
+denied(url, 404)
+assert visit(event, admin=True)[0] == event
+print("Adminoperasjonene er verifisert.")

@@ -38,7 +38,7 @@ struct Event { address: String, id: i64, title: String, date: String, program: S
 #[derive(Serialize, FromRow)]
 struct Invite {
     token: String, event_id: i64, guest: String, availability: Option<String>,
-    food: String, answers: String,
+    food: String, answers: String, answered_date: Option<String>,
 }
 #[derive(Deserialize)]
 struct NewEvent { #[serde(default)] address: String, title: String, date: String, program: String, questions: String, csrf: String }
@@ -121,16 +121,74 @@ async fn dashboard(State(app): State<App>) -> Result<Html<String>> {
     app.render("admin.html", context!(events, csrf => app.csrf))
 }
 
-async fn new_event(State(app): State<App>, Form(f): Form<NewEvent>) -> Result<Redirect> {
-    app.check_csrf(&f.csrf)?;
+fn event_values(f: &NewEvent) -> Result<(String, String)> {
     let date = NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").map_err(|_| BAD)?;
     let questions: Vec<_> = f.questions.lines().map(str::trim).filter(|s| !s.is_empty()).collect();
     if f.title.trim().is_empty() || f.title.len()>200 || f.program.trim().is_empty()
         || f.program.len()>8000 || questions.len()>5 || questions.iter().any(|q| q.len()>500) {
         return Err(BAD);
     }
+    Ok((date.to_string(), questions.join("\n")))
+}
+
+async fn edit_event(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<NewEvent>) -> Result<Redirect> {
+    app.check_csrf(&f.csrf)?;
+    let (date, questions) = event_values(&f)?;
+    let updated = sqlx::query("UPDATE events SET title=?, date=?, program=?, address=?, questions=?
+        WHERE id=? AND (questions=? OR NOT EXISTS
+        (SELECT 1 FROM invites WHERE event_id=events.id AND availability IS NOT NULL))")
+        .bind(f.title.trim()).bind(date).bind(f.program.trim()).bind(address(&f.address)?)
+        .bind(&questions).bind(id).bind(&questions).execute(&app.db).await.map_err(internal)?;
+    if updated.rows_affected() == 0 {
+        app.event(id).await?;
+        return Err((StatusCode::CONFLICT, "Det er kommet svar. Behold de opprinnelige tilleggsspørsmålene."));
+    }
+    Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
+}
+
+#[derive(Deserialize)]
+struct DeleteForm { csrf: String, confirm: Option<String> }
+
+impl DeleteForm {
+    fn validate(&self, app: &App) -> Result<()> {
+        app.check_csrf(&self.csrf)?;
+        if self.confirm.as_deref() != Some("ja") { return Err(BAD); }
+        Ok(())
+    }
+}
+
+async fn delete_event(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<DeleteForm>) -> Result<Redirect> {
+    f.validate(&app)?;
+    let mut tx = app.db.begin().await.map_err(internal)?;
+    sqlx::query("DELETE FROM invites WHERE event_id=?").bind(id).execute(&mut *tx).await.map_err(internal)?;
+    let deleted = sqlx::query("DELETE FROM events WHERE id=?").bind(id).execute(&mut *tx).await.map_err(internal)?;
+    if deleted.rows_affected() == 0 { return Err(MISSING); }
+    tx.commit().await.map_err(internal)?;
+    Ok(Redirect::to("/admin"))
+}
+
+async fn rename_guest(State(app): State<App>, Path((id, token)): Path<(i64,String)>, Form(f): Form<NewInvite>) -> Result<Redirect> {
+    app.check_csrf(&f.csrf)?;
+    if f.guest.trim().is_empty() || f.guest.len()>200 { return Err(BAD); }
+    let changed = sqlx::query("UPDATE invites SET guest=? WHERE event_id=? AND token=?")
+        .bind(f.guest.trim()).bind(id).bind(token).execute(&app.db).await.map_err(internal)?;
+    if changed.rows_affected() == 0 { return Err(MISSING); }
+    Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
+}
+
+async fn delete_guest(State(app): State<App>, Path((id, token)): Path<(i64,String)>, Form(f): Form<DeleteForm>) -> Result<Redirect> {
+    f.validate(&app)?;
+    let deleted = sqlx::query("DELETE FROM invites WHERE event_id=? AND token=?").bind(id).bind(token)
+        .execute(&app.db).await.map_err(internal)?;
+    if deleted.rows_affected() == 0 { return Err(MISSING); }
+    Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
+}
+
+async fn new_event(State(app): State<App>, Form(f): Form<NewEvent>) -> Result<Redirect> {
+    app.check_csrf(&f.csrf)?;
+    let (date, questions) = event_values(&f)?;
     let id = sqlx::query("INSERT INTO events(title,date,program,questions,address) VALUES(?,?,?,?,?)")
-        .bind(f.title.trim()).bind(date.to_string()).bind(f.program.trim()).bind(questions.join("\n")).bind(address(&f.address)?)
+        .bind(f.title.trim()).bind(date).bind(f.program.trim()).bind(questions).bind(address(&f.address)?)
         .execute(&app.db).await.map_err(internal)?.last_insert_rowid();
     Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
 }
@@ -139,12 +197,13 @@ async fn manage(State(app): State<App>, Path(id): Path<i64>) -> Result<Html<Stri
     let event = app.event(id).await?;
     let invites: Vec<Invite> = sqlx::query_as("SELECT * FROM invites WHERE event_id=? ORDER BY guest, rowid")
         .bind(id).fetch_all(&app.db).await.map_err(internal)?;
+    let answered = invites.iter().filter(|i| i.availability.is_some()).count();
     let mut rows = Vec::new();
     for invite in invites {
         let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
         rows.push(context!(url => format!("{}/i/{}", app.origin, invite.token), invite, answers));
     }
-    app.render("manage.html", context!(event, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
+    app.render("manage.html", context!(event, answered, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
 }
 
 async fn new_invite(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<NewInvite>) -> Result<Redirect> {
@@ -176,9 +235,16 @@ async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): For
     if !matches!(choice, "Ja" | "Nei" | "Usikker") || food.len()>4000 || answers.iter().any(|a| a.len()>4000) {
         return Err(BAD);
     }
-    sqlx::query("UPDATE invites SET availability=?,food=?,answers=? WHERE token=?")
-        .bind(choice).bind(food).bind(serde_json::to_string(&answers).map_err(internal)?).bind(&token)
+    let displayed_date = f.get("event_date").unwrap_or(&event.date);
+    let displayed_questions = f.get("event_questions").unwrap_or(&event.questions).replace("\r\n", "\n");
+    let updated = sqlx::query("UPDATE invites SET availability=?,food=?,answers=?,answered_date=? WHERE token=?
+        AND EXISTS (SELECT 1 FROM events WHERE id=invites.event_id AND date=? AND questions=?)")
+        .bind(choice).bind(food).bind(serde_json::to_string(&answers).map_err(internal)?)
+        .bind(displayed_date).bind(&token).bind(displayed_date).bind(displayed_questions)
         .execute(&app.db).await.map_err(internal)?;
+    if updated.rows_affected() == 0 {
+        return Err((StatusCode::CONFLICT, "Invitasjonen er endret. Åpne lenken på nytt for å svare."));
+    }
     Ok(Redirect::to(&format!("/i/{token}/program")))
 }
 
@@ -209,17 +275,28 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         sqlx::query("ALTER TABLE events ADD COLUMN address TEXT NOT NULL DEFAULT ''")
             .execute(&mut *migration).await?;
     }
+    let has_answered_date: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_table_info('invites') WHERE name='answered_date')")
+        .fetch_one(&mut *migration).await?;
+    if !has_answered_date {
+        sqlx::query("ALTER TABLE invites ADD COLUMN answered_date TEXT").execute(&mut *migration).await?;
+        sqlx::query("UPDATE invites SET answered_date=(SELECT date FROM events WHERE id=event_id) WHERE availability IS NOT NULL")
+            .execute(&mut *migration).await?;
+    }
     migration.commit().await?;
     let mut templates = Environment::new();
     macro_rules! template { ($name:literal) => { templates.add_template($name, include_str!(concat!("../templates/", $name)))? }; }
     template!("base.html"); template!("admin.html"); template!("manage.html");
-    template!("guest.html"); template!("program.html");
+    template!("event-fields.html"); template!("guest.html"); template!("program.html");
     let app = App { db, templates: Arc::new(templates), origin: public.origin().ascii_serialization(),
         maps_key: env::var("MAPS_STATIC_API_KEY").ok().filter(|s| !s.is_empty()),
         auth_hash: Sha256::digest(format!("admin:{password}")).into(), csrf: Uuid::new_v4().to_string() };
     let admin = Router::new().route("/admin", get(dashboard).post(new_event))
         .route("/admin/arrangement/{id}", get(manage).post(new_invite))
         .route("/admin/arrangement/{id}/adresse", axum::routing::post(update_address))
+        .route("/admin/arrangement/{id}/rediger", axum::routing::post(edit_event))
+        .route("/admin/arrangement/{id}/slett", axum::routing::post(delete_event))
+        .route("/admin/arrangement/{id}/gjest/{token}/rediger", axum::routing::post(rename_guest))
+        .route("/admin/arrangement/{id}/gjest/{token}/slett", axum::routing::post(delete_guest))
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize));
     let router = admin.route("/", get(|| async { Redirect::to("/admin") }))
         .route("/i/{token}", get(guest).post(respond)).route("/i/{token}/program", get(program))

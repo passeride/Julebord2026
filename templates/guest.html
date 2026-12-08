@@ -11,8 +11,10 @@
 </div></section>
 <p class="intro">Hei, {{ invite.guest }}! Kan du bli med?</p>
 <form method="post" class="panel" id="response">
+<input type="hidden" name="event_date" value="{{ event.date }}">
+<textarea hidden name="event_questions">{{ event.questions }}</textarea>
 <div id="first"><fieldset><legend>Er du ledig denne datoen?</legend>
-{% for v in ["Ja","Nei","Usikker"] %}<label class="choice"><input required type="radio" name="availability" value="{{ v }}" {% if invite.availability == v %}checked{% endif %}>{{ v }}</label>{% endfor %}
+{% for v in ["Ja","Nei","Usikker"] %}<label class="choice"><input required type="radio" name="availability" value="{{ v }}" {% if invite.answered_date == event.date and invite.availability == v %}checked{% endif %}>{{ v }}</label>{% endfor %}
 </fieldset><label>Matpreferanser eller allergier <small>Valgfritt</small><textarea name="food">{{ invite.food }}</textarea></label>
 {% if questions %}<button type="button" id="next" hidden>Videre til spørsmål →</button>{% endif %}</div>
 <div id="last">{% for q in questions %}<label>{{ q }} <small>Valgfritt</small><textarea name="q{{ loop.index0 }}">{{ answers[loop.index0] or '' }}</textarea></label>{% endfor %}

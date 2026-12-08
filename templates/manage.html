@@ -4,14 +4,28 @@
 {% block body %}
 <time>{{ event.date }}</time><h1>{{ event.title }}</h1>
 <div class="layout"><section><h2>Gjester <small>({{ rows|length }})</small></h2>
-{% for row in rows %}<article class="entry"><div class="between"><strong>{{ row.invite.guest }}</strong><span class="status">{{ row.invite.availability or 'Ubesvart' }}</span></div>
+{% for row in rows %}<article class="entry"><div class="between"><strong>{{ row.invite.guest }}</strong><span class="status">{{ row.invite.availability or 'Ubesvart' }}{% if row.invite.answered_date and row.invite.answered_date != event.date %} · gjaldt {{ row.invite.answered_date }}{% endif %}</span></div>
 {% if row.invite.food %}<p><b>Mathensyn</b><br>{{ row.invite.food }}</p>{% endif %}
 {% for a in row.answers %}{% if a %}<p><b>{{ questions[loop.index0] }}</b><br>{{ a }}</p>{% endif %}{% endfor %}
 <label>Personlig lenke<input readonly value="{{ row.url }}"></label><button type="button" class="copy secondary" hidden>Kopier lenke</button>
+<details><summary>Administrer gjest</summary>
+<form method="post" action="/admin/arrangement/{{ event.id }}/gjest/{{ row.invite.token }}/rediger">
+<input type="hidden" name="csrf" value="{{ csrf }}"><label>Gjestens navn<input name="guest" required maxlength="100" value="{{ row.invite.guest }}"></label>
+<button class="secondary">Lagre navn</button></form>
+<form method="post" action="/admin/arrangement/{{ event.id }}/gjest/{{ row.invite.token }}/slett">
+<input type="hidden" name="csrf" value="{{ csrf }}"><label><input type="checkbox" required name="confirm" value="ja"> Slett gjesten og svaret. Invitasjonslenken slutter å virke.</label>
+<button class="danger">Slett gjest</button></form></details>
 </article>{% else %}<p>Gjestelisten er tom. Lag en personlig invitasjon for å komme i gang.</p>{% endfor %}</section>
 <section class="panel"><h2>Ny invitasjon</h2><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
 <label>Gjestens navn<input required name="guest" maxlength="100" autocomplete="off"></label><button>Lag invitasjonslenke</button></form>
-<hr><h2>Adresse</h2><form method="post" action="/admin/arrangement/{{ event.id }}/adresse">
-<input type="hidden" name="csrf" value="{{ csrf }}"><label>Gateadresse og sted<input name="address" maxlength="300" value="{{ event.address }}"></label>
-<button class="secondary">Lagre adresse</button></form></section></div>
+<details><summary>Rediger arrangement</summary>
+<form method="post" action="/admin/arrangement/{{ event.id }}/rediger">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+{% include "event-fields.html" %}
+<button>Lagre endringer</button></form></details>
+<details><summary>Slett arrangement</summary>
+<form method="post" action="/admin/arrangement/{{ event.id }}/slett">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<label><input type="checkbox" required name="confirm" value="ja"> Slett «{{ event.title }}» med alle {{ rows|length }} invitasjoner og tilhørende svar.</label>
+<button class="danger">Slett arrangement permanent</button></form></details></section></div>
 {% endblock %}

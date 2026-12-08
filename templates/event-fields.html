@@ -1,0 +1,5 @@
+<label>Navn på julebordet<input required maxlength="100" name="title" value="{{ event.title if event else '' }}" placeholder="Julebord 2026"></label>
+<label>Dato<input required type="date" name="date" value="{{ event.date if event else '' }}"></label>
+<label>Adresse <small>Valgfritt</small><input name="address" value="{{ event.address if event else '' }}" maxlength="300" placeholder="Gateadresse, postnummer og sted"></label>
+<label>Kveldens program<textarea required name="program" rows="4" placeholder="Hvor møtes vi, og hva skjer utover kvelden?">{{ event.program if event else '' }}</textarea></label>
+<label>Tilleggsspørsmål <small>Valgfritt · Ett per linje, maks fem</small><textarea name="questions" rows="3" {% if answered %}readonly{% endif %}>{{ event.questions if event else '' }}</textarea>{% if answered %}<small>Spørsmålene er låst fordi gjester har svart.</small>{% endif %}</label>

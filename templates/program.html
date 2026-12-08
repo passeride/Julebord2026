@@ -3,4 +3,4 @@
 {% block body %}<div class="narrow"><time>{{ event.date }}</time><h1>{{ event.title }}</h1>
 {% if event.address %}<p>{{ event.address }}</p>{% endif %}
 <p class="intro">Takk, {{ invite.guest }}. Svaret ditt er lagret.</p><section class="panel"><h2>Kveldens program</h2><p class="program">{{ event.program }}</p></section>
-<p>Ledig denne datoen: <strong>{{ invite.availability }}</strong> · <a href="/i/{{ invite.token }}">Endre svaret ditt</a></p></div>{% endblock %}
+<p>Ledig {{ invite.answered_date }}: <strong>{{ invite.availability }}</strong> · <a href="/i/{{ invite.token }}">Endre svaret ditt</a></p></div>{% endblock %}

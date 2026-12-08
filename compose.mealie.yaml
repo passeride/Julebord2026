@@ -1,0 +1,38 @@
+services:
+  mealie:
+    image: ghcr.io/mealie-recipes/mealie:v3.32.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:9000"
+    environment:
+      BASE_URL: https://oppskrifter.xn--langy-yua.com
+      ALLOW_SIGNUP: "false"
+      TZ: Europe/Oslo
+    volumes:
+      - mealie_data:/app/data
+
+  mealie-sync:
+    image: python:3.12-slim
+    profiles: [tools]
+    depends_on: [mealie]
+    environment:
+      MEALIE_API_TOKEN: ${MEALIE_API_TOKEN:-}
+      MEALIE_GROUP: ${MEALIE_GROUP:-home}
+    user: "${MEALIE_SYNC_UID:-1000}:${MEALIE_SYNC_GID:-1000}"
+    volumes:
+      - ./deploy/mealie:/opt/mealie:ro
+      - ./data:/catalogue
+    command: ["python", "/opt/mealie/sync.py"]
+
+  mealie-mcp:
+    build: ./deploy/mealie
+    restart: unless-stopped
+    depends_on: [mealie]
+    ports:
+      - "127.0.0.1:8082:8000"
+    environment:
+      MEALIE_API_TOKEN: ${MEALIE_MCP_API_TOKEN:-}
+      MEALIE_MCP_KEY: ${MEALIE_MCP_KEY:-}
+
+volumes:
+  mealie_data:

@@ -3,3 +3,7 @@
 *.sqlite*
 
 .env.proxy.*
+/data/mealie-links.json
+/data/mealie-links.tmp
+/data/.mealie-sync.lock
+__pycache__/

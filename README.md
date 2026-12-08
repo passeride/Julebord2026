@@ -64,3 +64,56 @@ Med appen i gang kan du kjøre `ADMIN_PASSWORD='ditt passord' python3 tests/smok
 Rettene ligger i `data/dishes.json`. Kategorien er `small`, `main` eller `dessert`. Gi hver ny rett en unik `id`, og behold eksisterende ID-er så gjestenes lagrede rett fortsatt kan slås opp.
 
 Etter den første oppdateringen til dette oppsettet kan du endre JSON-filen på serveren og kjøre `docker compose restart web`. Appen leser rettene ved oppstart, og Compose monterer katalogen direkte inn i containeren.
+
+## Mealie på skygut
+
+Mealie kjører ved siden av Julebord med en egen SQLite-database i volumet `mealie_data`. Pek DNS for `oppskrifter.xn--langy-yua.com` til samme server som Julebord. Start Mealie og oppdater Julebord med begge Compose-filene:
+
+```sh
+docker compose -f compose.yaml -f compose.mealie.yaml up -d --build web mealie
+```
+
+Fullfør førstegangsoppsettet lokalt før du gjør tjenesten offentlig. Fra egen maskin kan du åpne `http://localhost:8081` via denne SSH-tunnelen:
+
+```sh
+ssh -N -L 8081:127.0.0.1:8081 bruker@skygut
+```
+
+Bytt Mealie-installasjonens eventuelle standardpassord. På Debian/Ubuntu med eksisterende Nginx som systemtjeneste kan du så installere den medfølgende konfigurasjonen og utstede sertifikatet:
+
+```sh
+sudo install -m 0644 deploy/mealie/nginx.conf /etc/nginx/sites-available/mealie
+sudo ln -s /etc/nginx/sites-available/mealie /etc/nginx/sites-enabled/mealie
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d oppskrifter.xn--langy-yua.com --redirect
+```
+
+Logg inn på [oppskrifter.langøy.com](https://oppskrifter.xn--langy-yua.com) og opprett et API-token for synkronisering og sett `MEALIE_API_TOKEN` i `.env`. `MEALIE_GROUP` er gruppens URL-navn i Mealie, for eksempel `home` hvis URL-en inneholder `/g/home/`.
+
+### Synkroniser oppskriftene
+
+Kjør fra Julebord-mappen med brukeren som eier `data/` og har skrivetilgang:
+
+```sh
+MEALIE_SYNC_UID="$(id -u)" MEALIE_SYNC_GID="$(id -g)" \
+  docker compose -f compose.yaml -f compose.mealie.yaml run --rm mealie-sync
+docker compose -f compose.yaml -f compose.mealie.yaml restart web
+```
+
+Synken lagrer Mealie-ID og delingslenke per rett i `data/mealie-links.json`. Behold filen ved backup og oppdatering. Samme rett med samme kilde gjenbruker eksisterende import, og delingslenker fornyes når det er mindre enn 30 dager igjen. Gjester får lenker som kan åpnes uten Mealie-konto. En delt lenke kan videresendes. Oppskrifter som Mealie ikke klarer å hente, rapporteres i terminalen og beholder originalkilden på invitasjonen. Også en delvis vellykket synk blir lest inn ved restart.
+
+### Einart via MCP
+
+Opprett et eget Mealie-token til MCP og sett `MEALIE_MCP_API_TOKEN` i `.env`. Sett også `MEALIE_MCP_KEY` til en egen nøkkel, for eksempel fra `openssl rand -hex 32`.
+
+```sh
+docker compose -f compose.yaml -f compose.mealie.yaml up -d --build mealie-mcp
+```
+
+I Einart legger du inn en MCP-server med **Streamable HTTP**, URL `http://127.0.0.1:8082/mcp` og header `Authorization: Bearer <MEALIE_MCP_KEY>`. URL-en gjelder for Einart som kjører på skygut direkte. Fra en annen maskin kan du opprette en SSH-tunnel og bruke samme lokale URL:
+
+```sh
+ssh -N -L 8082:127.0.0.1:8082 bruker@skygut
+```
+
+Hvis Einart kjører i en container, koble den til samme Docker-nettverk og bruk `http://mealie-mcp:8000/mcp` med samme header. MCP tilbyr `search_recipes` og `get_recipe`. Oppretting og endring skjer i Mealie eller via synkjobben.

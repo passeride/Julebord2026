@@ -96,6 +96,17 @@ Julebord leser Mealie omtrent hvert minutt og oppdaterer admin og globus uten om
 
 Oppskrifter som ble importert tidligere, kan merkes direkte i Mealie. Det lokale arkivet brukes for å slå opp eldre trekninger. Det deltar ikke i nye trekninger. Ta med `data/mealie-catalogue.json` og `data/mealie-legacy.json` ved backup.
 
+### Merk oppskriftene fra den eksisterende juleeksporten
+
+Skriptet oppdaterer tagger på de 40 oppskriftene i den opprinnelige Mealie-eksporten. Det sjekker oppskriftens ID og kildelenke før oppdatering, og ber om et Mealie API-token med tilgang til å redigere oppskrifter og opprette tagger.
+
+```sh
+python3 scripts/merk-mealie-oppskrifter.py
+python3 scripts/merk-mealie-oppskrifter.py --apply
+```
+
+Første kommando viser planlagte endringer. Andre kommando lagrer dem i Mealie. Ufullstendige importer får «Mangler oppskrift» og holdes utenfor trekningen. På skygut kan du legge til `--url http://127.0.0.1:8081` for å kontakte Mealie direkte.
+
 ### Einart via MCP
 
 Opprett et eget Mealie-token til MCP og sett `MEALIE_MCP_API_TOKEN` i `.env`. Sett også `MEALIE_MCP_KEY` til en egen nøkkel, for eksempel fra `openssl rand -hex 32`.

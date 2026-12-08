@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Vertskap · Julebord{% endblock %}
+{% block nav %}Vertskap{% endblock %}
+{% block body %}
+<h1>Dine julebord</h1>
+<div class="layout"><section><h2>Arrangementer</h2>
+{% for event in events %}<a class="entry" href="/admin/arrangement/{{ event.id }}"><time>{{ event.date }}</time><strong>{{ event.title }}</strong><span>Administrer →</span></a>
+{% else %}<p>Ingen julebord ennå. Opprett det første for å invitere gjester.</p>{% endfor %}
+</section><section class="panel"><h2>Nytt julebord</h2>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Navn på julebordet<input required maxlength="100" name="title" placeholder="Julebord 2026"></label>
+<label>Dato<input required type="date" name="date"></label>
+<label>Kveldens program<textarea required name="program" rows="4" placeholder="Hvor møtes vi, og hva skjer utover kvelden?"></textarea></label>
+<label>Tilleggsspørsmål <small>Valgfritt · Ett per linje, maks fem</small><textarea name="questions" rows="3"></textarea></label>
+<button>Opprett julebord</button></form></section></div>
+{% endblock %}

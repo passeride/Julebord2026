@@ -1,0 +1,22 @@
+name: Compose-test
+on: [push, pull_request]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      ADMIN_PASSWORD: temporary-ci-password-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build
+      - run: curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://localhost:8080/stil.css -o /dev/null
+      - run: python3 tests/smoke.py
+      - run: docker compose restart
+      - run: |
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS -u "admin:$ADMIN_PASSWORD" http://localhost:8080/admin/arrangement/1 | grep -q Romjulsdrøm
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down -v

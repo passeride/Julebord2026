@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ event.title }} · Vertskap{% endblock %}
+{% block nav %}<a href="/admin">Alle julebord</a>{% endblock %}
+{% block body %}
+<time>{{ event.date }}</time><h1>{{ event.title }}</h1>
+<div class="layout"><section><h2>Gjester <small>({{ rows|length }})</small></h2>
+{% for row in rows %}<article class="entry"><div class="between"><strong>{{ row.invite.guest }}</strong><span class="status">{{ row.invite.availability or 'Ubesvart' }}</span></div>
+{% if row.invite.food %}<p><b>Mathensyn</b><br>{{ row.invite.food }}</p>{% endif %}
+{% for a in row.answers %}{% if a %}<p><b>{{ questions[loop.index0] }}</b><br>{{ a }}</p>{% endif %}{% endfor %}
+<label>Personlig lenke<input readonly value="{{ row.url }}"></label><button type="button" class="copy secondary" hidden>Kopier lenke</button>
+</article>{% else %}<p>Gjestelisten er tom. Lag en personlig invitasjon for å komme i gang.</p>{% endfor %}</section>
+<section class="panel"><h2>Ny invitasjon</h2><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Gjestens navn<input required name="guest" maxlength="100" autocomplete="off"></label><button>Lag invitasjonslenke</button></form></section></div>
+{% endblock %}

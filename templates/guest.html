@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Invitasjon · {{ event.title }}{% endblock %}
+{% block body %}<div class="narrow"><time>{{ event.date }}</time><h1>{{ event.title }}</h1>
+<p class="intro">Hei, {{ invite.guest }}! Kan du bli med?</p>
+<form method="post" class="panel" id="response">
+<div id="first"><fieldset><legend>Er du ledig denne datoen?</legend>
+{% for v in ["Ja","Nei","Usikker"] %}<label class="choice"><input required type="radio" name="availability" value="{{ v }}" {% if invite.availability == v %}checked{% endif %}>{{ v }}</label>{% endfor %}
+</fieldset><label>Matpreferanser eller allergier <small>Valgfritt</small><textarea name="food">{{ invite.food }}</textarea></label>
+{% if questions %}<button type="button" id="next" hidden>Videre til spørsmål →</button>{% endif %}</div>
+<div id="last">{% for q in questions %}<label>{{ q }} <small>Valgfritt</small><textarea name="q{{ loop.index0 }}">{{ answers[loop.index0] or '' }}</textarea></label>{% endfor %}
+{% if questions %}<button type="button" id="back" class="secondary" hidden>Tilbake</button>{% endif %}<button>Lagre svar og se programmet</button></div>
+</form></div>{% endblock %}

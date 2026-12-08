@@ -180,3 +180,22 @@ button.danger{background:var(--wine);border-color:var(--wine)}
   .invitation .date-scene .calendar td{height:1.95rem}
   .invitation .globe-scene #draw{width:min(100%,17rem)}
 }
+
+#response:not(:has([name=availability][value=Ja]:checked)) #rett,
+#response:not(:has([name=bring][value=ja]:checked)) #rett,
+#response:not(:has([name=category]:checked)) #globus{display:none}
+.invitation #rett{--scene-tint:#24473cae}
+.menu-options{display:grid;gap:.4rem}
+.menu-option .menu-icon{font-size:1.5rem}
+.menu-option small{display:block;color:#f3d8ab;font-size:.85rem}
+.menu-totals{display:flex;flex-wrap:wrap;gap:.55rem;list-style:none;padding:0}
+.menu-totals li{padding:.4rem .8rem;background:#fff9e8;border:1px solid #e1cfaa;border-radius:2rem}
+.recipe-link{color:inherit;font-weight:650;text-underline-offset:.24em}
+.dish-figure{max-width:21rem;margin:1rem auto}
+.dish-photo{aspect-ratio:1;border:1px solid #f5ce8c80;border-radius:.7rem;background:url('/retter.webp') 0 0/200% 300%}
+.dish-fr-buche{background-position:100% 0}
+.dish-si-potica{background-position:0 50%}
+.dish-ph-bibingka{background-position:100% 50%}
+.dish-co-natilla{background-position:0 100%}
+.dish-se-sill{background-position:100% 100%}
+.dish-figure figcaption{font-size:.75rem;opacity:.8;margin-top:.3rem}

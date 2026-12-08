@@ -69,11 +69,18 @@ for choice in ("Ja", "Nei"):
     assert all(word in page for word in [choice, "Glutenfritt", "Romjulsdrøm"])
 denied(invite, 400, data=dict(story="1", availability="Ja"))
 _, welcome = visit(invite)
-dish = re.search(r'<h3>([^<]+)</h3>', welcome).group(1)
+choices = dict(re.findall(r'data-category="([^"]+)"[^>]*>\s*<p>.*?</p>\s*<h3>([^<]+)</h3>', welcome, re.S))
+assert set(choices) == {"small", "main", "dessert"}
+denied(invite, 400, data=dict(story="1", availability="Ja", bring="ja"))
+dish = choices["dessert"]
 for _ in range(2):
-    _, program = visit(invite, dict(story="1", availability="Ja", bring="ja", food="Glutenfritt", q0="Romjulsdrøm"))
+    _, program = visit(invite, dict(story="1", availability="Ja", bring="ja", category="dessert", food="Glutenfritt", q0="Romjulsdrøm"))
     assert dish in program and dish in visit(event, admin=True)[1]
-assert 'data-saved="ja"' in visit(invite)[1]
+welcome = visit(invite)[1]
+assert 'data-saved="ja"' in welcome and "1 påmeldt" in welcome
+assert "Åpne oppskriften" in program and "Illustrasjonsbilde" in program
+_, program = visit(invite, dict(story="1", availability="Ja", bring="ja", category="main"))
+assert choices["main"] in program and "Illustrasjonsbilde" not in program
 _, program = visit(invite, dict(story="1", availability="Ja", bring="nei"))
 assert "Tar ikke med mat" in program and dish not in program
 _, program = visit(invite, dict(story="1", availability="Nei", bring="ja"))

@@ -8,11 +8,11 @@
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const rad = Math.PI / 180;
   const tilt = 27 * rad;
-  const targetLon = Number(button.dataset.lon) * rad;
-  const targetLat = Number(button.dataset.lat) * rad;
+  let targetLon = 0, targetLat = 0;
   const size = canvas.width, center = size / 2, radius = center - 12;
   let longitude = -0.35;
-  let landed = result.dataset.saved === 'ja';
+  let landed = false;
+  let selected;
   let start = null, startLon = 0, travel = 0;
   let visible = false, frame = 0, last = 0;
   let texture;
@@ -93,7 +93,7 @@
   function reveal() {
     landed = true; start = null; longitude = targetLon;
     button.querySelector('span').textContent = 'Pilen har landet';
-    result.firstElementChild.hidden = false;
+    selected.hidden = false;
     document.querySelector('#after-draw').hidden = false;
     document.querySelector('#globus').classList.add('has-landed');
     paintGlobe(1);
@@ -132,16 +132,16 @@
   }
 
   button.onclick = async () => {
-    if (landed || start !== null) return;
+    if (!selected || landed || start !== null) return;
+    const drawing = selected;
     ensureTexture();
     await loading;
-    if (landed || start !== null) return;
+    if (drawing !== selected || landed || start !== null) return;
     if (reduceMotion.matches || !texture) { reveal(); return; }
     start = performance.now(); startLon = longitude;
     travel = ((targetLon - longitude) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) + 2 * Math.PI;
     wake();
   };
-  if (landed) reveal();
 
   function go(id) {
     const section = document.getElementById(id);
@@ -153,7 +153,28 @@
     const attending = form.elements.availability.value === 'Ja';
     document.getElementById('bidrag').hidden = !attending;
     const bringing = attending && form.elements.bring.value === 'ja';
-    document.getElementById('globus').hidden = !bringing;
+    document.getElementById('rett').hidden = !bringing;
+    for (const input of form.querySelectorAll('[name="category"]')) {
+      input.disabled = !bringing;
+      input.required = bringing;
+    }
+    const card = bringing && [...result.children].find(item => item.dataset.category === form.elements.category.value);
+    if (card !== selected) {
+      if (selected) selected.hidden = true;
+      selected = card;
+      landed = false;
+      start = null;
+      button.querySelector('span').textContent = 'Trykk på globusen';
+      document.querySelector('#after-draw').hidden = true;
+      document.querySelector('#globus').classList.remove('has-landed');
+      if (selected) {
+        targetLat = Number(selected.dataset.lat) * rad;
+        targetLon = Number(selected.dataset.lon) * rad;
+        if (selected.dataset.saved === 'ja') reveal();
+        else wake();
+      }
+    }
+    document.getElementById('globus').hidden = !selected;
     for (const input of form.querySelectorAll('[name="bring"]')) {
       input.disabled = !attending;
       input.required = attending;
@@ -171,9 +192,9 @@
         if (!group[0].reportValidity()) return;
         go(action.dataset.next === 'availability'
           ? (attending ? 'bidrag' : 'detaljer')
-          : (bringing ? 'globus' : 'detaljer'));
+          : action.dataset.next === 'bring' ? (bringing ? 'rett' : 'detaljer') : 'globus');
       } else {
-        go(bringing ? 'globus' : attending ? 'bidrag' : 'oppmote');
+        go(bringing ? (selected ? 'globus' : 'rett') : attending ? 'bidrag' : 'oppmote');
       }
     };
   }

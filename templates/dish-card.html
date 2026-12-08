@@ -1,0 +1,8 @@
+<p><span aria-hidden="true">{{ dish.flag }}</span> {{ dish.country }}</p>
+<h3>{{ dish.name }}</h3>
+<p>{{ dish.description }}</p>
+<a class="recipe-link" href="{{ dish.recipe }}" target="_blank" rel="noopener noreferrer">Åpne oppskriften ↗</a>
+
+{% if dish.category == 'dessert' or dish.id == 'se-sill' %}
+<figure class="dish-figure"><div class="dish-photo dish-{{ dish.id }}" role="img" aria-label="Illustrasjon av {{ dish.name }}"></div><figcaption>Illustrasjonsbilde</figcaption></figure>
+{% endif %}

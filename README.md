@@ -58,3 +58,9 @@ Etter at gjesten har svart, kan de bruke kamera eller velge en lokal bildefil ti
 ## Verifisering
 
 Med appen i gang kan du kjøre `ADMIN_PASSWORD='ditt passord' python3 tests/smoke.py` mot localhost:8080. Testen oppretter et eget arrangement og en testgjest.
+
+## Endre rettbiblioteket
+
+Rettene ligger i `data/dishes.json`. Kategorien er `small`, `main` eller `dessert`. Gi hver ny rett en unik `id`, og behold eksisterende ID-er så gjestenes lagrede rett fortsatt kan slås opp.
+
+Etter den første oppdateringen til dette oppsettet kan du endre JSON-filen på serveren og kjøre `docker compose restart web`. Appen leser rettene ved oppstart, og Compose monterer katalogen direkte inn i containeren.

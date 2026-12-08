@@ -14,6 +14,8 @@ COPY assets assets
 RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
+WORKDIR /app
+COPY data ./data
 RUN install -d -o 10001 -g 10001 /data
 COPY --from=build /src/target/release/julebord /usr/local/bin/
 USER 10001:10001

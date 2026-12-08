@@ -10,5 +10,6 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
     volumes:
       - julebord_data:/data
+      - ./data:/app/data:ro
 volumes:
   julebord_data:

@@ -215,7 +215,8 @@ async fn menu(app: &App, catalogue: &dishes::Catalogue, event: &Event, token: &s
     Ok(dishes::CATEGORIES.into_iter().map(|(id, label, icon)| {
         let count = saved.iter().filter_map(|value| catalogue.saved(value.as_deref()))
             .filter(|dish| dish.category == id).count();
-        context!(id, label, icon, count, draw => catalogue.draw(token, id, previous))
+        let options = catalogue.draw_options(token, id, previous);
+        context!(id, label, icon, count, draw => options.first(), options)
     }).collect())
 }
 
@@ -249,7 +250,7 @@ async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Html
     let event = app.event(invite.event_id).await?;
     let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
     let questions: Vec<_> = event.questions.lines().collect();
-    app.render("guest.html", context!(event, invite, questions, answers, menu => menu(&app, &catalogue, &event, &token, invite.contribution.as_deref()).await?, saved_dish => catalogue.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?, has_dishes => dishes::CATEGORIES.iter().any(|(id, _, _)| catalogue.draw(&token, id, invite.contribution.as_deref()).is_some()),
+    app.render("guest.html", context!(event, invite, questions, answers, menu => menu(&app, &catalogue, &event, &token, invite.contribution.as_deref()).await?, saved_dish => catalogue.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?, has_dishes => catalogue.has_options(invite.contribution.as_deref()),
         map_search => format!("https://www.openstreetmap.org/search?{}",
             url::form_urlencoded::Serializer::new(String::new()).append_pair("query", &event.address).finish()),
         satellite => satellite_url(&event.address, app.maps_key.as_deref())))
@@ -269,10 +270,13 @@ async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): For
     let contribution = match (choice, f.get("bring").map(String::as_str)) {
         ("Ja", Some("ja")) => {
             let category = f.get("category").map(String::as_str).ok_or(BAD)?;
-            let dish = catalogue.draw(&token, category, invite.contribution.as_deref()).ok_or(BAD)?;
-            if f.get(&format!("draw_{category}")).is_some_and(|shown| *shown != dish.id) {
-                return Err((StatusCode::CONFLICT, "Menyen er endret. Last inn invitasjonen på nytt for å trekke igjen."));
-            }
+            let previous = invite.contribution.as_deref();
+            let dish = match f.get(&format!("draw_{category}")) {
+                Some(id) => catalogue.chosen(category, previous, id).ok_or((
+                    StatusCode::CONFLICT, "Retten er ikke lenger tilgjengelig. Last inn invitasjonen på nytt for å trekke igjen.",
+                ))?,
+                None => catalogue.draw_options(&token, category, previous).into_iter().next().ok_or(BAD)?,
+            };
             Some(dish.id.as_str())
         },
         ("Ja", Some("nei")) => Some("nei"),

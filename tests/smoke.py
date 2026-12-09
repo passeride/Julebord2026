@@ -72,16 +72,25 @@ for choice in ("Ja", "Nei"):
     assert all(word in page for word in [choice, "Glutenfritt", "Romjulsdrøm"])
 denied(invite, 400, data=dict(story="1", availability="Ja"))
 _, welcome = visit(invite)
-choices = dict(re.findall(r'data-category="([^"]+)"[^>]*>\s*<p>.*?</p>\s*<h3>([^<]+)</h3>', welcome, re.S))
+choices = re.findall(
+    r'data-category="([^"]+)" data-dish="([^"]+)"[^>]*>\s*<p>.*?</p>\s*<h3>([^<]+)</h3>',
+    welcome, re.S,
+)
 denied(invite, 400, data=dict(story="1", availability="Ja", bring="ja"))
 if choices:
-    category, dish = next(iter(choices.items()))
+    category, selected_id, dish = choices[0]
     fields = dict(story="1", availability="Ja", bring="ja", category=category)
     denied(invite, 409, data=dict(fields, **{f"draw_{category}": "utdatert"}))
     for _ in range(2):
         _, program = visit(invite, fields)
         assert dish in program and dish in visit(event, admin=True)[1]
     assert 'data-saved="ja"' in visit(invite)[1]
+    alternative = next((choice for choice in choices if choice[0] == category and choice[1] != selected_id), None)
+    if alternative:
+        _, next_id, dish = alternative
+        _, program = visit(invite, dict(fields, **{f"draw_{category}": next_id}))
+        assert dish in program and dish in visit(event, admin=True)[1]
+        assert re.search(rf'data-dish="{re.escape(next_id)}"[^>]*data-saved="ja"', visit(invite)[1])
     _, program = visit(invite, dict(story="1", availability="Ja", bring="nei"))
     assert "Tar ikke med mat" in program and dish not in program
 else:

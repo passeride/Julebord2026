@@ -78,16 +78,28 @@ impl Catalogue {
         self.0.iter().find(|dish| Some(dish.id.as_str()) == id)
     }
 
-    pub fn draw(&self, token: &str, category: &str, previous: Option<&str>) -> Option<&Dish> {
-        if let Some(dish) = self.saved(previous).filter(|dish| dish.category == category) {
-            return Some(dish);
+    pub fn draw_options(&self, token: &str, category: &str, previous: Option<&str>) -> Vec<&Dish> {
+        let saved = self.saved(previous).filter(|dish| dish.category == category);
+        let mut pool: Vec<_> = self.in_category(category)
+            .filter(|dish| Some(dish.id.as_str()) != saved.map(|dish| dish.id.as_str()))
+            .collect();
+        if !pool.is_empty() {
+            let digest = Sha256::digest(format!("{token}:{category}").as_bytes());
+            let number = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
+            let first = number as usize % pool.len();
+            pool.rotate_left(first);
         }
-        let pool: Vec<_> = self.in_category(category).collect();
-        if pool.is_empty() {
-            return None;
+        if let Some(dish) = saved {
+            pool.insert(0, dish);
         }
-        let digest = Sha256::digest(format!("{token}:{category}").as_bytes());
-        let number = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
-        Some(pool[number as usize % pool.len()])
+        pool
+    }
+
+    pub fn has_options(&self, previous: Option<&str>) -> bool {
+        self.0.iter().any(|dish| dish.active || Some(dish.id.as_str()) == previous)
+    }
+
+    pub fn chosen(&self, category: &str, previous: Option<&str>, id: &str) -> Option<&Dish> {
+        self.saved(Some(id)).filter(|dish| dish.category == category && (dish.active || Some(id) == previous))
     }
 }

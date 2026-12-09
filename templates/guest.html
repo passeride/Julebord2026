@@ -48,11 +48,11 @@
 <div class="globe-orbit" aria-hidden="true"><div class="globe-placeholder">✦</div><canvas width="360" height="360"></canvas></div><span>Trykk på globusen</span></button>
 <noscript><p>Retten din vises når du lagrer svaret.</p></noscript>
 <div id="landingssted" class="result" aria-live="polite">
-{% for item in menu %}{% if item.draw %}{% set dish = item.draw %}
-<div hidden data-category="{{ item.id }}" data-lat="{{ dish.lat }}" data-lon="{{ dish.lon }}" data-saved="{{ 'ja' if invite.contribution == dish.id else 'nei' }}">
+{% for item in menu %}{% for dish in item.options %}
+<div hidden data-category="{{ item.id }}" data-dish="{{ dish.id }}" data-lat="{{ dish.lat }}" data-lon="{{ dish.lon }}" data-saved="{{ 'ja' if invite.contribution == dish.id else 'nei' }}">
 {% include "dish-card.html" %}
-</div>{% endif %}{% endfor %}</div>
-<nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#rett">← Tilbake</a><a class="step" id="after-draw" href="#detaljer" hidden>Videre ↓</a></nav></div></section>
+</div>{% endfor %}{% endfor %}</div>
+<nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#rett">← Tilbake</a><button type="button" class="back-step" id="redraw" hidden>Trekk på nytt</button><a class="step" id="after-draw" href="#detaljer" hidden>Videre ↓</a></nav></div></section>
 <section class="scene" id="detaljer"><div class="scene-inner"><h2>Før vi ses</h2>
 <label>Matpreferanser eller allergier <small>Valgfritt</small><textarea name="food">{{ invite.food }}</textarea></label>
 {% for q in questions %}<label>{{ q }} <small>Valgfritt</small><textarea name="q{{ loop.index0 }}">{{ answers[loop.index0] or '' }}</textarea></label>{% endfor %}

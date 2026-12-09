@@ -2,6 +2,7 @@
   // Orthographic globe. The same projection places the coastline and the dart tip.
   const form = document.querySelector('#response');
   const button = document.querySelector('#draw');
+  const redraw = document.querySelector('#redraw');
   const canvas = button.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const result = document.querySelector('#landingssted');
@@ -94,6 +95,8 @@
     landed = true; start = null; longitude = targetLon;
     button.querySelector('span').textContent = 'Pilen har landet';
     selected.hidden = false;
+    selected.dataset.revealed = 'ja';
+    redraw.hidden = cardsFor(selected.dataset.category).length < 2;
     document.querySelector('#after-draw').hidden = false;
     document.querySelector('#globus').classList.add('has-landed');
     paintGlobe(1);
@@ -131,7 +134,7 @@
     }).catch(() => { loading = undefined; });
   }
 
-  button.onclick = async () => {
+  async function shoot() {
     if (!selected || landed || start !== null) return;
     const drawing = selected;
     ensureTexture();
@@ -141,6 +144,18 @@
     start = performance.now(); startLon = longitude;
     travel = ((targetLon - longitude) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) + 2 * Math.PI;
     wake();
+  }
+  button.onclick = shoot;
+  redraw.onclick = () => {
+    if (!selected || !landed) return;
+    const category = selected.dataset.category;
+    const cards = cardsFor(category);
+    if (cards.length < 2) return;
+    const next = cards[(cards.indexOf(selected) + 1) % cards.length];
+    form.elements.namedItem(`draw_${category}`).value = next.dataset.dish;
+    selectCard(next, false);
+    button.focus({preventScroll:true});
+    shoot();
   };
 
   function go(id) {
@@ -152,6 +167,25 @@
   function choice(name) {
     return form.querySelector(`input[name="${name}"]:checked`)?.value;
   }
+  function cardsFor(category) {
+    return [...result.children].filter(item => item.dataset.category === category);
+  }
+  function selectCard(card, remember) {
+    if (selected) selected.hidden = true;
+    selected = card;
+    landed = false;
+    start = null;
+    redraw.hidden = true;
+    button.querySelector('span').textContent = 'Trykk på globusen';
+    document.querySelector('#after-draw').hidden = true;
+    document.querySelector('#globus').classList.remove('has-landed');
+    if (!selected) return;
+
+    targetLat = Number(selected.dataset.lat) * rad;
+    targetLon = Number(selected.dataset.lon) * rad;
+    if (remember && (selected.dataset.saved === 'ja' || selected.dataset.revealed === 'ja')) reveal();
+    else wake();
+  }
   function sync() {
     const attending = choice('availability') === 'Ja';
     document.getElementById('bidrag').hidden = !attending;
@@ -161,22 +195,10 @@
       input.disabled = !bringing;
       input.required = bringing;
     }
-    const card = bringing && [...result.children].find(item => item.dataset.category === choice('category'));
-    if (card !== selected) {
-      if (selected) selected.hidden = true;
-      selected = card;
-      landed = false;
-      start = null;
-      button.querySelector('span').textContent = 'Trykk på globusen';
-      document.querySelector('#after-draw').hidden = true;
-      document.querySelector('#globus').classList.remove('has-landed');
-      if (selected) {
-        targetLat = Number(selected.dataset.lat) * rad;
-        targetLon = Number(selected.dataset.lon) * rad;
-        if (selected.dataset.saved === 'ja') reveal();
-        else wake();
-      }
-    }
+    const category = choice('category');
+    const current = form.elements.namedItem(`draw_${category}`)?.value;
+    const card = bringing && cardsFor(category).find(item => item.dataset.dish === current);
+    if (card !== selected) selectCard(card, true);
     document.getElementById('globus').hidden = !selected;
     for (const input of form.querySelectorAll('[name="bring"]')) {
       input.disabled = !attending;

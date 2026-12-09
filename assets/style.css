@@ -83,6 +83,8 @@ button.danger{background:var(--wine);border-color:var(--wine)}
 .result>div:not([hidden]){animation:land-in .5s ease-out both}
 @keyframes land-in{from{transform:translateY(1rem) scale(.97);opacity:0}to{transform:none;opacity:1}}
 .invitation #detaljer small{color:#e7d1ad}
+.invitation #detaljer textarea{color:#30241b}
+.invitation #detaljer textarea::placeholder{color:#635348}
 .invitation #detaljer button{background:#f4d395;color:#291825;border:0}
 .afterparty{background:radial-gradient(ellipse at 65% 0,#f9edcd,#eee0ca)}
 .portrait-panel{margin-top:2rem}
@@ -159,11 +161,14 @@ button.danger{background:var(--wine);border-color:var(--wine)}
   border:1px solid #f7d29920;
 }
 .invitation .location .scene-inner{width:min(100%,42rem);justify-self:center}
-.invitation .date-scene .scene-inner{
+.invitation .scene.date-scene .scene-inner{
+  color:#30241b;
   background:linear-gradient(140deg,#fff5d9,#e8cfa2);
   box-shadow:0 1.75rem 4rem #140d0c95,0 .45rem 0 -.1rem #9e7851,inset 0 1px 0 #fff8e8;
 }
-.invitation .date-scene .scene-inner::before{border-color:#a16f3a34}
+.invitation .scene.date-scene .scene-inner::before{border-color:#a16f3a34}
+.date-scene time{color:#71363a}
+.date-scene .scene-actions .back-step{border-color:#866849}
 .invitation :is(#oppmote,#detaljer) .scene-inner{background:linear-gradient(140deg,#58293bf2,#2a1722f7)}
 .invitation .globe-scene .scene-inner{background:linear-gradient(145deg,#253f4bd9,#0f1926f7)}
 .invitation .globe-orbit{background:radial-gradient(ellipse at center,#579f9c2b 20%,transparent 68%)}

@@ -85,6 +85,11 @@ if choices:
         _, program = visit(invite, fields)
         assert dish in program and dish in visit(event, admin=True)[1]
     assert 'data-saved="ja"' in visit(invite)[1]
+    _, page = visit(event, dict(csrf=csrf, guest="Gjest B"), True)
+    invite_paths = [urlsplit(f["value"]).path for f in Inputs(page).fields if "readonly" in f]
+    contender = next(path for path in invite_paths if path != invite)
+    assert f'data-dish="{selected_id}"' not in visit(contender)[1]
+    denied(contender, 409, data=dict(fields, **{f"draw_{category}": selected_id}))
     alternative = next((choice for choice in choices if choice[0] == category and choice[1] != selected_id), None)
     if alternative:
         _, next_id, dish = alternative
@@ -94,7 +99,7 @@ if choices:
     _, program = visit(invite, dict(story="1", availability="Ja", bring="nei"))
     assert "Tar ikke med mat" in program and dish not in program
 else:
-    assert "Det er ingen juleretter klare" in welcome
+    assert "Det er ingen ledige juleretter" in welcome
     _, program = visit(invite, dict(story="1", availability="Ja", bring="nei"))
     assert "Tar ikke med mat" in program
 denied("/i/ugyldig", 404)

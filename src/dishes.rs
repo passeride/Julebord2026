@@ -95,8 +95,18 @@ impl Catalogue {
         pool
     }
 
-    pub fn has_options(&self, previous: Option<&str>) -> bool {
-        self.0.iter().any(|dish| dish.active || Some(dish.id.as_str()) == previous)
+    // An archived dish can share its original recipe with a current Mealie dish.
+    pub fn claim_key<'a>(&'a self, id: &'a str) -> &'a str {
+        self.saved(Some(id)).map(|dish| dish.recipe.trim_end_matches('/'))
+            .filter(|source| !source.is_empty()).unwrap_or(id)
+    }
+
+    pub fn equivalent_ids<'a>(&'a self, id: &'a str) -> Vec<&'a str> {
+        let key = self.claim_key(id);
+        let mut ids = vec![id];
+        ids.extend(self.0.iter().map(|dish| dish.id.as_str())
+            .filter(|other| *other != id && self.claim_key(other) == key));
+        ids
     }
 
     pub fn chosen(&self, category: &str, previous: Option<&str>, id: &str) -> Option<&Dish> {

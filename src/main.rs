@@ -11,7 +11,7 @@ use minijinja::{context, Environment};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{sqlite::SqliteConnectOptions, FromRow, SqlitePool};
-use std::{collections::HashMap, env, str::FromStr, sync::Arc, time::Duration};
+use std::{collections::{HashMap, HashSet}, env, str::FromStr, sync::Arc, time::Duration};
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
 
@@ -208,16 +208,24 @@ async fn new_event(State(app): State<App>, Form(f): Form<NewEvent>) -> Result<Re
     Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
 }
 
-async fn menu(app: &App, catalogue: &dishes::Catalogue, event: &Event, token: &str, previous: Option<&str>) -> Result<Vec<minijinja::Value>> {
-    let saved: Vec<Option<String>> = sqlx::query_scalar("SELECT contribution FROM invites
-        WHERE event_id=? AND answered_date=? AND availability='Ja' AND contribution IS NOT NULL")
+async fn menu(app: &App, catalogue: &dishes::Catalogue, event: &Event, token: &str) -> Result<(Vec<minijinja::Value>, bool)> {
+    let saved: Vec<(String, String)> = sqlx::query_as("SELECT token, contribution FROM invites
+        WHERE event_id=? AND answered_date=? AND availability='Ja' AND contribution IS NOT NULL AND contribution<>'nei'")
         .bind(event.id).bind(&event.date).fetch_all(&app.db).await.map_err(internal)?;
-    Ok(dishes::CATEGORIES.into_iter().map(|(id, label, icon)| {
-        let count = saved.iter().filter_map(|value| catalogue.saved(value.as_deref()))
+    let taken: HashSet<_> = saved.iter().filter(|(owner, _)| owner != token)
+        .map(|(_, id)| catalogue.claim_key(id)).collect();
+    let own = saved.iter().find(|(owner, _)| owner == token).map(|(_, id)| id.as_str());
+    let mut available = false;
+    let groups = dishes::CATEGORIES.into_iter().map(|(id, label, icon)| {
+        let count = saved.iter().filter_map(|(_, dish_id)| catalogue.saved(Some(dish_id)))
             .filter(|dish| dish.category == id).count();
-        let options = catalogue.draw_options(token, id, previous);
+        let options: Vec<_> = catalogue.draw_options(token, id, own).into_iter()
+            .filter(|dish| Some(dish.id.as_str()) == own || !taken.contains(catalogue.claim_key(&dish.id)))
+            .collect();
+        available |= !options.is_empty();
         context!(id, label, icon, count, draw => options.first(), options)
-    }).collect())
+    }).collect();
+    Ok((groups, available))
 }
 
 async fn manage(State(app): State<App>, Path(id): Path<i64>) -> Result<Html<String>> {
@@ -226,12 +234,25 @@ async fn manage(State(app): State<App>, Path(id): Path<i64>) -> Result<Html<Stri
     let invites: Vec<Invite> = sqlx::query_as("SELECT * FROM invites WHERE event_id=? ORDER BY guest, rowid")
         .bind(id).fetch_all(&app.db).await.map_err(internal)?;
     let answered = invites.iter().filter(|i| i.availability.is_some()).count();
+    let (menu, _) = menu(&app, &catalogue, &event, "").await?;
+    let current_claim = |invite: &Invite| {
+        invite.answered_date.as_deref() == Some(event.date.as_str())
+            && invite.availability.as_deref() == Some("Ja")
+    };
+    let mut dish_counts = HashMap::new();
+    for invite in invites.iter().filter(|invite| current_claim(invite)) {
+        if let Some(id) = invite.contribution.as_deref().filter(|id| *id != "nei") {
+            *dish_counts.entry(catalogue.claim_key(id).to_owned()).or_insert(0) += 1;
+        }
+    }
     let mut rows = Vec::new();
     for invite in invites {
         let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
-        rows.push(context!(url => format!("{}/i/{}", app.origin, invite.token), dish => catalogue.saved(invite.contribution.as_deref()), invite, answers));
+        let duplicate_dish = current_claim(&invite)
+            && invite.contribution.as_deref().is_some_and(|id| dish_counts.get(catalogue.claim_key(id)).is_some_and(|count| *count > 1));
+        rows.push(context!(duplicate_dish, url => format!("{}/i/{}", app.origin, invite.token), dish => catalogue.saved(invite.contribution.as_deref()), invite, answers));
     }
-    app.render("manage.html", context!(event, answered, menu => menu(&app, &catalogue, &event, "", None).await?, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
+    app.render("manage.html", context!(event, answered, menu, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
 }
 
 async fn new_invite(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<NewInvite>) -> Result<Redirect> {
@@ -250,13 +271,14 @@ async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Html
     let event = app.event(invite.event_id).await?;
     let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
     let questions: Vec<_> = event.questions.lines().collect();
-    app.render("guest.html", context!(event, invite, questions, answers, menu => menu(&app, &catalogue, &event, &token, invite.contribution.as_deref()).await?, saved_dish => catalogue.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?, has_dishes => catalogue.has_options(invite.contribution.as_deref()),
+    let (menu, has_dishes) = menu(&app, &catalogue, &event, &token).await?;
+    app.render("guest.html", context!(event, invite, questions, answers, menu, saved_dish => catalogue.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?, has_dishes,
         map_search => format!("https://www.openstreetmap.org/search?{}",
             url::form_urlencoded::Serializer::new(String::new()).append_pair("query", &event.address).finish()),
         satellite => satellite_url(&event.address, app.maps_key.as_deref())))
 }
 
-async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): Form<HashMap<String,String>>) -> Result<Redirect> {
+async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): Form<HashMap<String,String>>) -> Result<Response> {
     let catalogue = dishes::Catalogue::read().map_err(internal)?;
     let invite = app.invitation(&token).await?;
     let event = app.event(invite.event_id).await?;
@@ -286,15 +308,23 @@ async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): For
     };
     let displayed_date = f.get("event_date").unwrap_or(&event.date);
     let displayed_questions = f.get("event_questions").unwrap_or(&event.questions).replace("\r\n", "\n");
-    let updated = sqlx::query("UPDATE invites SET availability=?,food=?,answers=?,answered_date=?,contribution=? WHERE token=?
-        AND EXISTS (SELECT 1 FROM events WHERE id=invites.event_id AND date=? AND questions=?)")
+    let ids = contribution.filter(|id| *id != "nei")
+        .map(|id| catalogue.equivalent_ids(id)).unwrap_or_default();
+    // SQLite serializes this conditional write. The check and claim cannot race.
+    let updated = sqlx::query(include_str!("save-response.sql"))
         .bind(choice).bind(food).bind(serde_json::to_string(&answers).map_err(internal)?)
-        .bind(displayed_date).bind(contribution).bind(&token).bind(displayed_date).bind(displayed_questions)
+        .bind(displayed_date).bind(contribution).bind(&token).bind(displayed_date).bind(&displayed_questions)
+        .bind(displayed_date).bind(contribution).bind(displayed_date)
+        .bind(serde_json::to_string(&ids).map_err(internal)?)
         .execute(&app.db).await.map_err(internal)?;
     if updated.rows_affected() == 0 {
+        let latest = app.event(event.id).await?;
+        if !ids.is_empty() && &latest.date == displayed_date && latest.questions == displayed_questions {
+            return Ok((StatusCode::CONFLICT, app.render("dish-taken.html", context!(token))?).into_response());
+        }
         return Err((StatusCode::CONFLICT, "Invitasjonen er endret. Åpne lenken på nytt for å svare."));
     }
-    Ok(Redirect::to(&format!("/i/{token}/program")))
+    Ok(Redirect::to(&format!("/i/{token}/program")).into_response())
 }
 
 async fn program(State(app): State<App>, Path(token): Path<String>) -> Result<Response> {
@@ -342,7 +372,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut templates = Environment::new();
     macro_rules! template { ($name:literal) => { templates.add_template($name, include_str!(concat!("../templates/", $name)))? }; }
     template!("base.html"); template!("admin.html"); template!("manage.html");
-    template!("event-fields.html"); template!("guest.html"); template!("dish-card.html"); template!("dish-library.html"); template!("program.html");
+    template!("event-fields.html"); template!("guest.html"); template!("dish-card.html"); template!("dish-taken.html"); template!("dish-library.html"); template!("program.html");
     let app = App { db, templates: Arc::new(templates), origin: public.origin().ascii_serialization(),
         maps_key: env::var("MAPS_STATIC_API_KEY").ok().filter(|s| !s.is_empty()),
         auth_hash: Sha256::digest(format!("admin:{password}")).into(), csrf: Uuid::new_v4().to_string() };

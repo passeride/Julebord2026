@@ -30,7 +30,7 @@
 {% for v in ["Ja","Nei","Usikker"] %}<label class="answer"><input required type="radio" name="availability" value="{{ v }}" {% if invite.answered_date == event.date and invite.availability == v %}checked{% endif %}>{{ v }}</label>{% endfor %}
 </fieldset><nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#dato">← Tilbake</a><button hidden type="button" class="step" data-next="availability">Neste ↓</button></nav></div></section>
 <section class="scene" id="bidrag"><div class="scene-inner"><fieldset><legend>Kan du ta med noe mat?</legend>
-{% if has_dishes %}<label class="answer"><input type="radio" name="bring" value="ja" {% if invite.contribution and invite.contribution != 'nei' %}checked{% endif %}>Ja, trekk en julerett til meg</label>{% else %}<p>Det er ingen juleretter klare til trekning ennå.</p>{% endif %}
+{% if has_dishes %}<label class="answer"><input type="radio" name="bring" value="ja" {% if invite.contribution and invite.contribution != 'nei' %}checked{% endif %}>Ja, trekk en julerett til meg</label>{% else %}<p>Det er ingen ledige juleretter til trekning akkurat nå.</p>{% endif %}
 <label class="answer"><input type="radio" name="bring" value="nei" {% if invite.contribution == 'nei' %}checked{% endif %}>Nei, denne gangen</label>
 </fieldset><nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#oppmote">← Tilbake</a><button hidden type="button" class="step" data-next="bring">Neste ↓</button></nav></div></section>
 <section class="scene" id="rett"><div class="scene-inner">

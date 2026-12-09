@@ -41,6 +41,7 @@ struct Event { address: String, id: i64, title: String, date: String, program: S
 struct Invite {
     token: String, event_id: i64, guest: String, availability: Option<String>,
     food: String, answers: String, answered_date: Option<String>, contribution: Option<String>,
+    custom_dish: Option<String>, custom_key: Option<String>,
 }
 #[derive(Deserialize)]
 struct NewEvent { #[serde(default)] address: String, title: String, date: String, program: String, questions: String, csrf: String }
@@ -224,19 +225,49 @@ async fn new_event(State(app): State<App>, Form(f): Form<NewEvent>) -> Result<Re
     Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
 }
 
+#[derive(FromRow)]
+struct MealChoice {
+    token: String,
+    contribution: String,
+    custom_dish: Option<String>,
+    custom_key: Option<String>,
+}
+
+async fn confirmed_meals(app: &App, event: &Event) -> Result<Vec<MealChoice>> {
+    sqlx::query_as("SELECT token, contribution, custom_dish, custom_key FROM invites
+        WHERE event_id=? AND answered_date=? AND availability='Ja' AND contribution IS NOT NULL AND contribution<>'nei'
+        ORDER BY guest, token")
+        .bind(event.id).bind(&event.date).fetch_all(&app.db).await.map_err(internal)
+}
+
+fn meal_overview(catalogue: &dishes::Catalogue, choices: &[MealChoice]) -> Vec<minijinja::Value> {
+    dishes::CATEGORIES.into_iter().chain([("other", "Annet", "🍴")]).map(|(id, label, icon)| {
+        let label = if id == "small" { "Småretter og tilbehør" } else { label };
+        let names: Vec<_> = choices.iter().filter_map(|choice| {
+            let dish = catalogue.saved(Some(&choice.contribution));
+            let category = dish.map_or("other", |dish| dish.category.as_str());
+            if category != id { return None; }
+            Some(choice.custom_dish.as_deref().or_else(|| dish.map(|dish| dish.name.as_str()))
+                .unwrap_or("Rett ikke lenger i oppskriftslisten"))
+        }).collect();
+        context!(label, icon, names)
+    }).collect()
+}
+
 async fn menu(app: &App, catalogue: &dishes::Catalogue, event: &Event, token: &str) -> Result<(Vec<minijinja::Value>, bool)> {
-    let saved: Vec<(String, String)> = sqlx::query_as("SELECT token, contribution FROM invites
-        WHERE event_id=? AND answered_date=? AND availability='Ja' AND contribution IS NOT NULL AND contribution<>'nei'")
-        .bind(event.id).bind(&event.date).fetch_all(&app.db).await.map_err(internal)?;
-    let taken: HashSet<_> = saved.iter().filter(|(owner, _)| owner != token)
-        .map(|(_, id)| catalogue.claim_key(id)).collect();
-    let own = saved.iter().find(|(owner, _)| owner == token).map(|(_, id)| id.as_str());
+    let saved = confirmed_meals(app, event).await?;
+    let taken: HashSet<_> = saved.iter().filter(|meal| meal.token != token && meal.custom_dish.is_none())
+        .map(|meal| catalogue.claim_key(&meal.contribution)).collect();
+    let custom_names: HashSet<_> = saved.iter().filter(|meal| meal.token != token)
+        .filter_map(|meal| meal.custom_key.as_deref()).collect();
+    let own = saved.iter().find(|meal| meal.token == token).map(|meal| meal.contribution.as_str());
     let mut available = false;
     let groups = dishes::CATEGORIES.into_iter().map(|(id, label, icon)| {
-        let count = saved.iter().filter_map(|(_, dish_id)| catalogue.saved(Some(dish_id)))
+        let count = saved.iter().filter_map(|meal| catalogue.saved(Some(&meal.contribution)))
             .filter(|dish| dish.category == id).count();
         let options: Vec<_> = catalogue.draw_options(token, id, own).into_iter()
-            .filter(|dish| Some(dish.id.as_str()) == own || !taken.contains(catalogue.claim_key(&dish.id)))
+            .filter(|dish| Some(dish.id.as_str()) == own || (!taken.contains(catalogue.claim_key(&dish.id))
+                && !custom_names.contains(dishes::name_key(&dish.name).as_str())))
             .collect();
         available |= !options.is_empty();
         context!(id, label, icon, count, draw => options.first(), options)
@@ -258,14 +289,14 @@ async fn manage(State(app): State<App>, Path(id): Path<i64>) -> Result<Html<Stri
     let mut dish_counts = HashMap::new();
     for invite in invites.iter().filter(|invite| current_claim(invite)) {
         if let Some(id) = invite.contribution.as_deref().filter(|id| *id != "nei") {
-            *dish_counts.entry(catalogue.claim_key(id).to_owned()).or_insert(0) += 1;
+            *dish_counts.entry(invite.custom_key.as_deref().unwrap_or_else(|| catalogue.claim_key(id)).to_owned()).or_insert(0) += 1;
         }
     }
     let mut rows = Vec::new();
     for invite in invites {
         let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
         let duplicate_dish = current_claim(&invite)
-            && invite.contribution.as_deref().is_some_and(|id| dish_counts.get(catalogue.claim_key(id)).is_some_and(|count| *count > 1));
+            && invite.contribution.as_deref().is_some_and(|id| dish_counts.get(invite.custom_key.as_deref().unwrap_or_else(|| catalogue.claim_key(id))).is_some_and(|count| *count > 1));
         rows.push(context!(duplicate_dish, url => format!("{}/i/{}", app.origin, invite.token), dish => catalogue.saved(invite.contribution.as_deref()), invite, answers));
     }
     app.render("manage.html", context!(event, answered, menu, questions => event.questions.lines().collect::<Vec<_>>(), rows, csrf => app.csrf))
@@ -339,37 +370,52 @@ async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): For
     if !matches!(choice, "Ja" | "Nei" | "Usikker") || food.len()>4000 || answers.iter().any(|a| a.len()>4000) {
         return Err(BAD);
     }
+    let requested_custom = f.get("custom_dish").map(|value| value.trim());
+    if requested_custom.is_some_and(|value| value.is_empty() || value.chars().count() > 100 || value.chars().any(char::is_control)) {
+        return Err((StatusCode::BAD_REQUEST, "Skriv navnet på retten du vil ta med (inntil 100 tegn)."));
+    }
+    let mut custom = None;
     let contribution = match (choice, f.get("bring").map(String::as_str)) {
         ("Ja", Some("ja")) => {
             let category = f.get("category").map(String::as_str).ok_or(BAD)?;
             let previous = invite.contribution.as_deref();
-            let dish = match f.get(&format!("draw_{category}")) {
+            let drawn_id = f.get(&format!("draw_{category}"));
+            if requested_custom.is_some() && drawn_id.is_none() { return Err(BAD); }
+            let dish = match drawn_id {
                 Some(id) => catalogue.chosen(category, previous, id).ok_or((
                     StatusCode::CONFLICT, "Retten er ikke lenger tilgjengelig. Last inn invitasjonen på nytt for å trekke igjen.",
                 ))?,
                 None => catalogue.draw_options(&token, category, previous).into_iter().next().ok_or(BAD)?,
             };
+            custom = requested_custom;
             Some(dish.id.as_str())
         },
         ("Ja", Some("nei")) => Some("nei"),
-        ("Ja", None) if !f.contains_key("story") => invite.contribution.as_deref(),
+        ("Ja", None) if !f.contains_key("story") => {
+            custom = invite.custom_dish.as_deref();
+            invite.contribution.as_deref()
+        },
         ("Ja", _) => return Err(BAD),
         _ => None,
     };
     let displayed_date = f.get("event_date").unwrap_or(&event.date);
     let displayed_questions = f.get("event_questions").unwrap_or(&event.questions).replace("\r\n", "\n");
-    let ids = contribution.filter(|id| *id != "nei")
-        .map(|id| catalogue.equivalent_ids(id)).unwrap_or_default();
+    let custom_key = custom.map(dishes::name_key);
+    let ids = match (&custom_key, contribution.filter(|id| *id != "nei")) {
+        (Some(key), _) => catalogue.ids_named(key),
+        (None, Some(id)) => catalogue.equivalent_ids(id),
+        _ => Vec::new(),
+    };
+    let claim_name = custom_key.clone().or_else(|| catalogue.saved(contribution).map(|dish| dishes::name_key(&dish.name)));
     // SQLite serializes this conditional write. The check and claim cannot race.
     let updated = sqlx::query(include_str!("save-response.sql"))
         .bind(choice).bind(food).bind(serde_json::to_string(&answers).map_err(internal)?)
-        .bind(displayed_date).bind(contribution).bind(&token).bind(displayed_date).bind(&displayed_questions)
-        .bind(displayed_date).bind(contribution).bind(displayed_date)
-        .bind(serde_json::to_string(&ids).map_err(internal)?)
+        .bind(displayed_date).bind(contribution).bind(custom).bind(custom_key.as_deref()).bind(&token)
+        .bind(&displayed_questions).bind(serde_json::to_string(&ids).map_err(internal)?).bind(claim_name.as_deref())
         .execute(&app.db).await.map_err(internal)?;
     if updated.rows_affected() == 0 {
         let latest = app.event(event.id).await?;
-        if !ids.is_empty() && &latest.date == displayed_date && latest.questions == displayed_questions {
+        if (claim_name.is_some() || !ids.is_empty()) && &latest.date == displayed_date && latest.questions == displayed_questions {
             return Ok((StatusCode::CONFLICT, app.render("dish-taken.html", context!(token))?).into_response());
         }
         return Err((StatusCode::CONFLICT, "Invitasjonen er endret. Åpne lenken på nytt for å svare."));
@@ -382,7 +428,8 @@ async fn program(State(app): State<App>, Path(token): Path<String>) -> Result<Re
     let invite = app.invitation(&token).await?;
     if invite.availability.is_none() { return Ok(Redirect::to(&format!("/i/{token}")).into_response()); }
     let event = app.event(invite.event_id).await?;
-    let page = app.render("program.html", context!(event, invite, portraits => portraits::gallery(&app, &token, event.id).await?,
+    let meal_groups = meal_overview(&catalogue, &confirmed_meals(&app, &event).await?);
+    let page = app.render("program.html", context!(event, invite, meal_groups, portraits => portraits::gallery(&app, &token, event.id).await?,
         dish => catalogue.saved(invite.contribution.as_deref())))?;
     app.invite_cookie(Some(&token), page.into_response())
 }
@@ -418,6 +465,12 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .fetch_one(&mut *migration).await?;
     if !has_contribution {
         sqlx::query("ALTER TABLE invites ADD COLUMN contribution TEXT").execute(&mut *migration).await?;
+    }
+    let has_custom_dish: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pragma_table_info('invites') WHERE name='custom_dish')")
+        .fetch_one(&mut *migration).await?;
+    if !has_custom_dish {
+        sqlx::query("ALTER TABLE invites ADD COLUMN custom_dish TEXT").execute(&mut *migration).await?;
+        sqlx::query("ALTER TABLE invites ADD COLUMN custom_key TEXT").execute(&mut *migration).await?;
     }
     migration.commit().await?;
     let mut templates = Environment::new();

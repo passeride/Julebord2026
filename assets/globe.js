@@ -3,6 +3,10 @@
   const form = document.querySelector('#response');
   const button = document.querySelector('#draw');
   const redraw = document.querySelector('#redraw');
+  const customMeal = document.querySelector('#custom-meal');
+  const customToggle = document.querySelector('#custom-meal-toggle');
+  const customLabel = document.querySelector('#custom-meal-label');
+  const customDish = document.querySelector('#custom-dish');
   const canvas = button.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const result = document.querySelector('#landingssted');
@@ -91,10 +95,23 @@
     if (arrow >= 0) dart(arrow);
   }
 
+  function updateCustomMeal() {
+    customMeal.hidden = !landed;
+    const writing = landed && customToggle.checked;
+    customLabel.hidden = !writing;
+    customDish.disabled = !writing;
+    customDish.required = writing;
+  }
+  customToggle.addEventListener('change', () => {
+    updateCustomMeal();
+    if (!customDish.disabled) customDish.focus();
+  });
+
   function reveal() {
     landed = true; start = null; longitude = targetLon;
     button.querySelector('span').textContent = 'Pilen har landet';
     selected.hidden = false;
+    updateCustomMeal();
     selected.dataset.revealed = 'ja';
     redraw.hidden = cardsFor(selected.dataset.category).length < 2;
     document.querySelector('#after-draw').hidden = false;
@@ -176,6 +193,7 @@
     landed = false;
     start = null;
     redraw.hidden = true;
+    updateCustomMeal();
     button.querySelector('span').textContent = 'Trykk på globusen';
     document.querySelector('#after-draw').hidden = true;
     document.querySelector('#globus').classList.remove('has-landed');

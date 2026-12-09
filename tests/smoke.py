@@ -109,6 +109,17 @@ if choices:
     contender = next(path for path in invite_paths if path != invite)
     assert f'data-dish="{selected_id}"' not in visit(contender)[1]
     denied(contender, 409, data=dict(fields, **{f"draw_{category}": selected_id}))
+    denied(invite, 400, data=dict(fields, custom_dish="Ovnsbakt tilbehør"))
+    _, custom_program = visit(invite, dict(fields, custom_dish="Ovnsbakt tilbehør",
+                                            **{f"draw_{category}": selected_id}))
+    assert "Ovnsbakt tilbehør" in custom_program and "Dette tar gjestene med" in custom_program
+    assert "Ovnsbakt tilbehør" in visit(event, admin=True)[1]
+    assert f'data-dish="{selected_id}"' in visit(contender)[1]
+    denied(contender, 409, data=dict(fields, custom_dish="OVNSBAKT TILBEHØR",
+                                     **{f"draw_{category}": selected_id}))
+    _, contender_program = visit(contender, dict(fields, **{f"draw_{category}": selected_id}))
+    assert "Ovnsbakt tilbehør" in contender_program
+    visit(contender, dict(story="1", availability="Ja", bring="nei"))
     alternative = next((choice for choice in choices if choice[0] == category and choice[1] != selected_id), None)
     if alternative:
         _, next_id, dish = alternative

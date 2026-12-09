@@ -210,3 +210,14 @@ button.danger{background:var(--wine);border-color:var(--wine)}
 .dish-catalog .entry{align-content:start;margin:0}
 .dish-catalog h3{margin:0;font:500 1.6rem Georgia,serif}
 .dish-catalog .dish-figure{width:100%;margin:.5rem 0 0}
+
+.custom-meal{max-width:25rem;margin:1.25rem auto 0;text-align:left}
+.custom-meal input[type=text]{color:#30241b}
+.custom-meal input[type=text]::placeholder{color:#635348}
+.meal-overview{margin-top:1.5rem}
+.meal-overview-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:1rem}
+.meal-overview-group{border:1px solid var(--line);border-radius:8px;padding:.85rem 1rem;overflow-wrap:anywhere}
+.meal-overview-group h3{margin:0;display:flex;align-items:baseline;gap:.45rem;font-size:1rem}
+.meal-overview-group h3 small{margin-left:auto;color:var(--wine)}
+.meal-overview-group ul{padding-left:1.2rem;margin:.6rem 0 0}
+.meal-overview-group p{margin:.6rem 0 0;color:#635348}

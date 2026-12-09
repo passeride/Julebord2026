@@ -7,7 +7,7 @@
 <ul class="menu-totals" aria-label="Påmeldte retter">{% for item in menu %}<li>{{ item.icon }} {{ item.label }} <strong>{{ item.count }}</strong></li>{% endfor %}</ul>
 <div class="layout"><section><h2>Gjester <small>({{ rows|length }})</small></h2>
 {% for row in rows %}<article class="entry"><div class="between"><strong>{{ row.invite.guest }}</strong><span class="status">{{ row.invite.availability or 'Ubesvart' }}{% if row.invite.answered_date and row.invite.answered_date != event.date %} · gjaldt {{ row.invite.answered_date }}{% endif %}</span></div>
-{% if row.dish %}<p><b>Tar med mat</b><br>{{ row.dish.name }} · {{ row.dish.country }}</p>{% elif row.invite.contribution == 'nei' %}<p>Tar ikke med mat.</p>{% endif %}
+{% if row.invite.custom_dish %}<p><b>Tar med mat</b><br>{{ row.invite.custom_dish }}</p>{% elif row.dish %}<p><b>Tar med mat</b><br>{{ row.dish.name }} · {{ row.dish.country }}</p>{% elif row.invite.contribution == 'nei' %}<p>Tar ikke med mat.</p>{% endif %}
 {% if row.duplicate_dish %}<strong class="status">Flere gjester har valgt samme rett</strong>{% endif %}
 {% if row.invite.food %}<p><b>Mathensyn</b><br>{{ row.invite.food }}</p>{% endif %}
 {% for a in row.answers %}{% if a %}<p><b>{{ questions[loop.index0] }}</b><br>{{ a }}</p>{% endif %}{% endfor %}

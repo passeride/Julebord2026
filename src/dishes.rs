@@ -21,6 +21,10 @@ pub struct Dish {
     pub lon: f64,
 }
 
+pub fn name_key(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
 pub const CATEGORIES: [(&str, &str, &str); 3] = [
     ("small", "Smårett", "🥟"),
     ("main", "Hovedrett", "🍽️"),
@@ -107,6 +111,11 @@ impl Catalogue {
         ids.extend(self.0.iter().map(|dish| dish.id.as_str())
             .filter(|other| *other != id && self.claim_key(other) == key));
         ids
+    }
+
+    pub fn ids_named(&self, key: &str) -> Vec<&str> {
+        self.0.iter().filter(|dish| name_key(&dish.name) == key)
+            .flat_map(|dish| self.equivalent_ids(&dish.id)).collect()
     }
 
     pub fn chosen(&self, category: &str, previous: Option<&str>, id: &str) -> Option<&Dish> {

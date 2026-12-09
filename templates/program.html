@@ -5,9 +5,24 @@
 {% block body %}<div class="narrow"><time>{{ event.date }}</time><h1>{{ event.title }}</h1>
 {% if event.address %}<p>{{ event.address }}</p>{% endif %}
 <p class="intro">Takk, {{ invite.guest }}. Svaret ditt er lagret.</p><section class="panel"><h2>Kveldens program</h2><p class="program">{{ event.program }}</p></section>
-{% if dish %}<section class="panel"><h2>Du tar med</h2>{% include "dish-card.html" %}
-{% if invite.answered_date == event.date %}<p><a href="/i/{{ invite.token }}#globus">Trekk en annen rett</a></p>{% endif %}</section>{% elif invite.contribution == 'nei' %}<p>Tar ikke med mat.</p>{% endif %}
+{% if dish or invite.custom_dish %}<section class="panel"><h2>Du tar med</h2>
+{% if invite.custom_dish %}<p>{{ invite.custom_dish }}</p>{% else %}{% include "dish-card.html" %}{% endif %}
+{% if invite.answered_date == event.date %}<p><a href="/i/{{ invite.token }}#globus">Bytt rett eller skriv inn din egen</a></p>{% endif %}</section>{% elif invite.contribution == 'nei' %}<p>Tar ikke med mat.</p>{% endif %}
 <p>Ledig {{ invite.answered_date }}: <strong>{{ invite.availability }}</strong> · <a href="/i/{{ invite.token }}">Endre svaret ditt</a></p>
+<section class="panel meal-overview" aria-labelledby="meal-overview-title">
+<h2 id="meal-overview-title">Dette tar gjestene med</h2>
+<div class="meal-overview-groups">
+{% for group in meal_groups %}
+{% if group.names or group.label != 'Annet' %}
+<section class="meal-overview-group">
+<h3><span aria-hidden="true">{{ group.icon }}</span> {{ group.label }} <small>{{ group.names|length }}</small></h3>
+{% if group.names %}<ul>{% for name in group.names %}<li>{{ name }}</li>{% endfor %}</ul>
+{% else %}<p>Ingen ennå</p>{% endif %}
+</section>
+{% endif %}
+{% endfor %}
+</div>
+</section>
 <section class="panel portrait-panel" id="portretter" data-endpoint="/i/{{ invite.token }}/portrett">
 <h2>Juleportretter</h2>
 {% if portraits %}<div class="portrait-grid">

@@ -52,6 +52,12 @@
 <div hidden data-category="{{ item.id }}" data-dish="{{ dish.id }}" data-lat="{{ dish.lat }}" data-lon="{{ dish.lon }}" data-saved="{{ 'ja' if invite.contribution == dish.id else 'nei' }}">
 {% include "dish-card.html" %}
 </div>{% endfor %}{% endfor %}</div>
+<div class="custom-meal" id="custom-meal" hidden>
+<label class="answer"><input type="checkbox" id="custom-meal-toggle" {% if invite.custom_dish %}checked{% endif %}> Jeg vil ta med noe annet</label>
+<label id="custom-meal-label" hidden>Hva vil du ta med?
+<input type="text" name="custom_dish" id="custom-dish" maxlength="100" value="{{ invite.custom_dish or '' }}" placeholder="F.eks. ovnsbakte rotgrønnsaker" disabled>
+</label>
+</div>
 <nav class="scene-actions" aria-label="Navigasjon"><a class="back-step" href="#rett">← Tilbake</a><button type="button" class="back-step" id="redraw" hidden>Trekk på nytt</button><a class="step" id="after-draw" href="#detaljer" hidden>Videre ↓</a></nav></div></section>
 <section class="scene" id="detaljer"><div class="scene-inner"><h2>Før vi ses</h2>
 <label>Matpreferanser eller allergier <small>Valgfritt</small><textarea name="food">{{ invite.food }}</textarea></label>

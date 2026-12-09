@@ -1,7 +1,7 @@
 mod dishes;
 mod portraits;
 use axum::{
-    extract::{Form, Path, Query, Request, State}, http::{header, HeaderValue, StatusCode},
+    extract::{Form, Path, Query, Request, State}, http::{header, HeaderMap, HeaderValue, StatusCode},
     middleware::{self, Next}, response::{Html, IntoResponse, Redirect, Response},
     routing::get, Router,
 };
@@ -90,6 +90,22 @@ async fn update_address(State(app): State<App>, Path(id): Path<i64>, Form(f): Fo
 }
 
 impl App {
+    fn invite_cookie_name(&self) -> &'static str {
+        if self.origin.starts_with("https://") { "__Host-julebord-invite" } else { "julebord-invite" }
+    }
+
+    fn invite_cookie(&self, token: Option<&str>, mut response: Response) -> Result<Response> {
+        let (value, age) = match token {
+            Some(token) if valid_invite_token(token) => (token, 30 * 24 * 60 * 60),
+            Some(_) => return Ok(response),
+            None => ("", 0),
+        };
+        let secure = if self.origin.starts_with("https://") { "; Secure" } else { "" };
+        let cookie = format!("{}={value}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax{secure}", self.invite_cookie_name());
+        response.headers_mut().append(header::SET_COOKIE, HeaderValue::from_str(&cookie).map_err(internal)?);
+        Ok(response)
+    }
+
     fn render(&self, name: &str, data: minijinja::Value) -> Result<Html<String>> {
         let template = self.templates.get_template(name).map_err(internal)?;
         Ok(Html(template.render(data).map_err(internal)?))
@@ -265,17 +281,51 @@ async fn new_invite(State(app): State<App>, Path(id): Path<i64>, Form(f): Form<N
     Ok(Redirect::to(&format!("/admin/arrangement/{id}")))
 }
 
-async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Html<String>> {
+fn valid_invite_token(token: &str) -> bool {
+    token.len() == 32 && token.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+async fn home(State(app): State<App>, headers: HeaderMap) -> Result<Response> {
+    let cookie_name = app.invite_cookie_name();
+    let remembered = headers.get_all(header::COOKIE).iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find_map(|(name, value)| (name == cookie_name).then_some(value));
+
+    if let Some(token) = remembered {
+        if valid_invite_token(token) {
+            match app.invitation(token).await {
+                Ok(invite) => {
+                    let event = app.event(invite.event_id).await?;
+                    let answered = invite.availability.is_some()
+                        && invite.answered_date.as_deref() == Some(event.date.as_str());
+                    let destination = if answered { format!("/i/{token}/program") } else { format!("/i/{token}") };
+                    return Ok(Redirect::to(&destination).into_response());
+                }
+                Err(error) if error == MISSING => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let landing = app.render("home.html", context!())?.into_response();
+        return app.invite_cookie(None, landing);
+    }
+
+    Ok(app.render("home.html", context!())?.into_response())
+}
+
+async fn guest(State(app): State<App>, Path(token): Path<String>) -> Result<Response> {
     let catalogue = dishes::Catalogue::read().map_err(internal)?;
     let invite = app.invitation(&token).await?;
     let event = app.event(invite.event_id).await?;
     let answers: Vec<String> = serde_json::from_str(&invite.answers).map_err(internal)?;
     let questions: Vec<_> = event.questions.lines().collect();
     let (menu, has_dishes) = menu(&app, &catalogue, &event, &token).await?;
-    app.render("guest.html", context!(event, invite, questions, answers, menu, saved_dish => catalogue.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?, has_dishes,
+    let page = app.render("guest.html", context!(event, invite, questions, answers, menu, saved_dish => catalogue.saved(invite.contribution.as_deref()), calendar => calendar(&event.date)?, has_dishes,
         map_search => format!("https://www.openstreetmap.org/search?{}",
             url::form_urlencoded::Serializer::new(String::new()).append_pair("query", &event.address).finish()),
-        satellite => satellite_url(&event.address, app.maps_key.as_deref())))
+        satellite => satellite_url(&event.address, app.maps_key.as_deref())))?;
+    app.invite_cookie(Some(&token), page.into_response())
 }
 
 async fn respond(State(app): State<App>, Path(token): Path<String>, Form(f): Form<HashMap<String,String>>) -> Result<Response> {
@@ -332,8 +382,9 @@ async fn program(State(app): State<App>, Path(token): Path<String>) -> Result<Re
     let invite = app.invitation(&token).await?;
     if invite.availability.is_none() { return Ok(Redirect::to(&format!("/i/{token}")).into_response()); }
     let event = app.event(invite.event_id).await?;
-    Ok(app.render("program.html", context!(event, invite, portraits => portraits::gallery(&app, &token, event.id).await?,
-        dish => catalogue.saved(invite.contribution.as_deref())))?.into_response())
+    let page = app.render("program.html", context!(event, invite, portraits => portraits::gallery(&app, &token, event.id).await?,
+        dish => catalogue.saved(invite.contribution.as_deref())))?;
+    app.invite_cookie(Some(&token), page.into_response())
 }
 
 #[tokio::main]
@@ -371,7 +422,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     migration.commit().await?;
     let mut templates = Environment::new();
     macro_rules! template { ($name:literal) => { templates.add_template($name, include_str!(concat!("../templates/", $name)))? }; }
-    template!("base.html"); template!("admin.html"); template!("manage.html");
+    template!("base.html"); template!("home.html"); template!("admin.html"); template!("manage.html");
     template!("event-fields.html"); template!("guest.html"); template!("dish-card.html"); template!("dish-taken.html"); template!("dish-library.html"); template!("program.html");
     let app = App { db, templates: Arc::new(templates), origin: public.origin().ascii_serialization(),
         maps_key: env::var("MAPS_STATIC_API_KEY").ok().filter(|s| !s.is_empty()),
@@ -385,7 +436,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .route("/admin/arrangement/{id}/gjest/{token}/rediger", axum::routing::post(rename_guest))
         .route("/admin/arrangement/{id}/gjest/{token}/slett", axum::routing::post(delete_guest))
         .route_layer(middleware::from_fn_with_state(app.clone(), authorize));
-    let router = admin.route("/", get(|| async { Redirect::to("/admin") }))
+    let router = admin.route("/", get(home))
         .route("/i/{token}", get(guest).post(respond)).route("/i/{token}/program", get(program))
         .route("/i/{token}/portrett", axum::routing::post(portraits::save).delete(portraits::remove))
         .route("/i/{token}/portrett/{id}", get(portraits::photo))
